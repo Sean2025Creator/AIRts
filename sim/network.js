@@ -6,6 +6,7 @@ import {size} from '../atlas.js'
 import {rules,scoreOf} from './standings.js'
 import {frontView} from './front.js'
 import {country,active} from './nations.js'
+import {harvestStage,remaining} from './domain.js'
 
 function flagsFor(item){
   return (item.left?1:0)|(item.queue?2:0)|(item.staffed?4:0)|(item.offline?8:0)|
@@ -151,7 +152,8 @@ export class Projection {
     const roster=changed&&{
       list:world.teams.filter(team=>!team.inactive).map(team=>[team.id,team.name,team.spawn.x,team.spawn.z,team.bot,team.flag,team.eliminated]),
       nations:active(world).map(({id,name,color})=>({id,name,color,members:world.teams.filter(team=>team.nation===id&&!team.inactive).map(team=>team.id)})),
-      mines:world.mines.map(item=>[item.id,item.x,item.z,item.rich,item.ore])
+      mines:world.mines.map(item=>[item.id,item.x,item.z,item.rich,item.ore]),
+      yields:Object.keys(world.wear).filter(key=>world.wear[key]>=harvestStage).map(key=>[Number(key),remaining(world,key)])
     }
     const team=socket.selected
     const focus=(changed||socket.refresh)&&{id:team?.id??0,own:socket.own?.id??0,spawn:team?.spawn,

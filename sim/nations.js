@@ -42,16 +42,20 @@ export function found(world,team){
   chronicle(world,team.name+' 建立了'+name+'国')
   return nation
 }
-export function weakest(world,nations){
-  const strength=nation=>members(world,nation.id).reduce((total,team)=>total+80+(team.linked??0)+team.units.length,0)
-  return nations.slice().sort((left,right)=>strength(left)-strength(right))[0]
+export function weakest(world,nations,preferHumans=false){
+  const groups=nations.map(nation=>{
+    const group=members(world,nation.id)
+    const humans=preferHumans?group.filter(team=>!team.bot).length:0
+    return {nation,humans,count:group.length,strength:group.reduce((sum,team)=>sum+(team.linked??0)+team.units.length,0)}
+  })
+  return groups.sort((left,right)=>left.humans-right.humans||left.count-right.count||left.strength-right.strength)[0].nation
 }
 export function arrival(world,team){
   const nations=active(world)
   const count=world.teams.filter(other=>other!==team&&!other.eliminated&&other.nation).length
-  if(!nations.length||(!world.era.contested&&nations.length===1)||
+  if(nations.length<2||
     (nations.length===2&&world.era.nations.length===2&&count>=4))return null
-  return weakest(world,nations)
+  return weakest(world,nations,!team.bot)
 }
 export function enlist(world,team,nation){
   if(team.nation&&team.nation!==nation.id)team.round.changed=true
@@ -62,7 +66,14 @@ export function enlist(world,team,nation){
   delete team.bid
   delete team.support
   delete team.vote
-  if(active(world).length>1)world.era.contested=true
+  if(active(world).length>1){
+    world.era.contested=true
+    if(world.era.leader){
+      world.era.leader=0
+      delete world.era.since
+      chronicle(world,'天下再起纷争，统一中断')
+    }
+  }
   world.revision++
 }
 export function restoreNations(world){
@@ -103,6 +114,47 @@ export function canFound(world,team){
   return !team.eliminated&&!team.exileUntil&&team.shieldUntil<=world.tick&&team.linked>=30&&
     team.buildings.some(item=>item.kind==='town'&&!item.left&&item.connected&&!(item.coreAt>world.tick))
 }
+export function contenders(world){
+  const humans=world.teams.filter(team=>!team.bot&&!team.eliminated)
+  return humans.length>=2?humans:world.teams.filter(team=>!team.eliminated)
+}
+export function sides(world,group=contenders(world)){
+  return Array.from(new Set(group.map(team=>country(world,team.nation))))
+}
+export function hasOpponents(nations,proposer,partner){
+  return nations.some(home=>nations.some(other=>home.id<other.id&&!home.allies.includes(other.id)&&
+    !(home===proposer&&other===partner||home===partner&&other===proposer)))
+}
+export function setAlliance(world,home,other,allied){
+  for(const [nation,partner] of [[home,other],[other,home]]){
+    nation.treaties??={}
+    if(allied){
+      nation.allies.push(partner.id)
+      nation.treaties[partner.id]=world.tick+treatyTime
+    }else{
+      nation.allies=nation.allies.filter(id=>id!==partner.id)
+      delete nation.treaties[partner.id]
+    }
+  }
+  chronicle(world,home.name+'与'+other.name+(allied?'缔结五分钟盟约':'解除盟约'))
+}
+
+function splitNation(world,nation,group){
+  const leader=nation.king||nation.founder
+  const strength=team=>(team.linked??0)+team.units.length
+  group.sort((left,right)=>Number(right.id===leader)-Number(left.id===leader)||
+    strength(right)-strength(left)||left.id-right.id)
+  const others=active(world).filter(other=>other!==nation&&!nation.allies.includes(other.id))
+  const rival=others.length?weakest(world,others):found(world,group[1])
+  for(const [index,team] of group.entries()){
+    if(index%2)enlist(world,team,rival)
+  }
+  for(const team of members(world,nation.id)){
+    if(team.support&&world.teams[team.support-1]?.nation!==team.nation)delete team.support
+  }
+  chronicle(world,'多人同国，重新分为'+nation.name+'和'+rival.name+'两国')
+  world.dirty=true
+}
 export function fallNations(world){
   for(const nation of active(world)){
     if(members(world,nation.id).length)continue
@@ -120,6 +172,11 @@ export function fallNations(world){
     }
     chronicle(world,nation.name+'国覆灭')
   }
+  const group=contenders(world)
+  if(group.length<2)return
+  const nations=sides(world,group)
+  if(nations.length===1)splitNation(world,nations[0],group)
+  else if(nations.length>1&&!hasOpponents(nations))setAlliance(world,nations[0],nations[1],false)
 }
 export function threatenedAlly(world,team){
   for(const ally of members(world,team.nation)){

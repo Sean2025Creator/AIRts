@@ -26,6 +26,7 @@ for(const invalid of [null,{},[],{...source,version:2},{...source,default:'missi
   assert.throws(()=>compile(invalid))
 }
 for(const invalid of [{train:['hq']},{build:['worker']},{attack:'random'},{rally:[0,0]},
+  {expand:'farm'},{expand:['hq']},{expand:['worker']},{expand:Array(33).fill('farm')},
   {send:-2},{priority:'unknown'},{memory:{}},{train:Array(9).fill('guard')},{build:Array(33).fill('farm')}]){
   assert.throws(()=>compile({...source,plans:{...source.plans,grow:invalid}}))
 }

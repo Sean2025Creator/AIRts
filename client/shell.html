@@ -244,6 +244,7 @@ button.primary{background:#b3402d;color:#fff2ca;border-color:#fcaa78;box-shadow:
 <div class="row"><div><h2 id="courtTitle">列国议事</h2><small id="courtEra"></small></div><button id="courtClose">关闭</button></div>
 <div id="orders"></div><p id="courtResult" role="status"></p>
 <details><summary>议事、起兵与重生规则</summary>
+<p>多人在战时必须保留敌对国家。至少两位真人在战时，真人也必须分属敌对国家。必要时系统会重新分国，保留兵城和策略。</p>
 <p>各自保留兵城。同国互通补给，盟国停战 5 分钟。结盟、合并需两国各自过半数支持，解盟只需本国过半数。新提案替换上次投票。</p>
 <p>解除保护后，拥有 30 格连通领土和完工满 120 秒的城镇中心即可称王或起兵。称王要本人表态并获过半数拥立。独立时至少留一位同伴在原国。叛变或起兵公告 30 秒，转国后效忠 180 秒。</p>
 <p>本国安全据点附近有空地就能重生。重生大本营不提供据点，可另建城镇中心。亡国后可投奔，统一倒计时开始前转国未满 60 秒或倒计时期间加入者不计胜场。</p>
@@ -257,7 +258,7 @@ button.primary{background:#b3402d;color:#fff2ca;border-color:#fcaa78;box-shadow:
 <div id="rankScroll"><table><thead id="rankHead"></thead><tbody id="rankBody"></tbody></table><p id="rankEmpty">载入中…</p></div>
 <p class="hint" id="rankHint"></p>
 </dialog>
-<section id="legend" class="panel" hidden><h2>资源分布</h2><div id="swatches"></div><small>斜线为断供区 · 悬停查看地块</small></section>
+<section id="legend" class="panel" hidden><h2>资源分布</h2><div id="swatches"></div><small>同类地块越暗产能越低 · × 枯竭<br>斜线为断供区 · 悬停查看产能</small></section>
 <canvas id="minimap" class="panel" width="512" height="376" hidden aria-label="领土小地图" title="点击或拖动定位 · 白框表示视野"></canvas>
 <section id="guide" class="panel"><h2>神州战场</h2>
 <div class="fairPlay" id="guideRule"><strong class="goal">{{STRATEGY_GOAL}}</strong>{{FAIR_PLAY}}</div>
@@ -267,7 +268,7 @@ button.primary{background:#b3402d;color:#fff2ca;border-color:#fcaa78;box-shadow:
 <div class="spawnRow" id="mySpawn" hidden><label for="editSpawn">出生地偏好</label><button id="editSpawn" aria-haspopup="dialog"></button></div>
 <small id="storageWarning" role="status" hidden>浏览器未能保存玩家身份。刷新或关闭本页后将无法恢复当前势力。</small>
 <div id="stock" title="库存与上个五秒周期净产量"></div><small id="domain"></small><small id="people"></small><small id="alert"></small>
-<p id="army"></p><details><summary>建筑与生产</summary><p id="buildings"></p></details><small id="production"></small><small id="execution"></small><div id="log"></div>
+<p id="army"></p><details><summary id="construction">建筑与生产</summary><p id="buildings"></p></details><small id="production"></small><small id="execution"></small><div id="log"></div>
 <div class="fairPlay"><strong class="goal">{{STRATEGY_GOAL}}</strong>{{FAIR_PLAY}}</div></section>
 <section id="inspect" class="panel" hidden><h2 id="object"></h2><small id="description"></small></section>
 <div id="telemetry"></div><div id="notice" hidden class="panel" role="status"></div>
@@ -280,7 +281,7 @@ button.primary{background:#b3402d;color:#fff2ca;border-color:#fcaa78;box-shadow:
 <fieldset id="joinForm" aria-labelledby="identityTitle">
 <h2 id="identityTitle">立旗出征</h2>
 <div class="fairPlay" id="joinRule"><strong class="goal">{{STRATEGY_GOAL}}</strong>{{FAIR_PLAY}}已有势力请用原浏览器和原地址重连。</div>
-<p>优先加入弱国，起兵保护 45 秒。阵亡后在本国安全据点附近重生，亡国后可在「列国」投奔。只剩一国持续 60 秒后换局。连续离线超过 24 小时将退出战局。</p>
+<p>每局开场不足 15 人时，机器人补至 15 人。中途可继续加入。多人在战时强制分国，起兵保护 45 秒。阵亡后在本国安全据点附近重生，亡国后可在「列国」重新起兵。只剩一国持续 60 秒后换局。连续离线超过 24 小时将退出战局。</p>
 <small id="storageHint" hidden>浏览器限制了本地存储，刷新后可能无法恢复玩家身份。</small>
 <label for="nickname">玩家昵称</label>
 <input id="nickname" required maxlength="12" placeholder="输入 1–12 个字" autocomplete="off">
@@ -324,6 +325,7 @@ button.primary{background:#b3402d;color:#fff2ca;border-color:#fcaa78;box-shadow:
 </section>
 <details><summary>策略接口与建筑、兵种费用</summary>
 <p>在 <code>thresholds</code> 设置资源、单位数和时间门槛。在 <code>plans</code> 定义建造、训练和出征计划。</p>
+<p><code>build</code> 补足固定数量。添加 <code>expand</code> 数组可循环扩建，最多同时开工 3 处。发展和出征计划都写上，出兵期间也能继续建城。</p>
 <p><code>rules</code> 中每项用 <code>when</code> 指定条件，用 <code>then</code> 选择计划。没有命中时采用 <code>default</code>。</p>
 <a id="sdk" href="data:application/json;base64,SDK_BASE64" download="strategy.json">下载 JSON 策略示例</a>
 <div id="catalog"></div></details></aside>

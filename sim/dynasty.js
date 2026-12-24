@@ -22,7 +22,8 @@ export function resetArmy(team,tick){
 
 export function deploy(world,team,destination=team.nation){
   if(team.inactive||!team.eliminated)return false
-  const returning=team.round.entered
+  const returning=team.round.entered&&(destination===team.nation||world.era.nations.some(nation=>!nation.fallen&&nation.id!==destination))
+  if(team.round.entered&&(!country(world,destination)||country(world,destination).fallen))return false
   const nation=returning?country(world,destination):arrival(world,team)
   const anchors=nation?cores(world,nation.id,true):[]
   if(returning&&(!nation||nation.fallen||!anchors.length))return false
@@ -43,6 +44,7 @@ export function deploy(world,team,destination=team.nation){
   team.buildings.push(hq)
   world.recruit(team,'worker',hq)
   world.recruit(team,'worker',hq)
+  fallNations(world)
   world.reindex()
   world.refresh()
   world.revision++
@@ -120,6 +122,7 @@ export function surrender(world,team){
 
 export function recover(world,immediate){
   fallNations(world)
+  if(world.dirty)world.refresh()
   if(!immediate&&world.tick%50)return
   for(const team of world.teams){
     if(team.revive&&deploy(world,team))chronicle(world,team.name+' 在'+country(world,team.nation).name+'国重整旗鼓')
@@ -186,6 +189,7 @@ export function newEra(world){
   world.projectiles=[]
   world.battle=null
   for(const key of Object.keys(world.stats))world.stats[key]=0
+  world.balanceBots()
   const order=world.teams.slice().sort((first,last)=>(first.waiting??Infinity)-(last.waiting??Infinity))
   const returning=order.findIndex(team=>team.waiting==null)
   if(returning>=0&&order.some(team=>!team.inactive&&team.spawnPreference!=null)){
@@ -205,6 +209,7 @@ export function newEra(world){
   }
   world.reindex()
   world.refresh()
+  order.sort((left,right)=>Number(left.bot)-Number(right.bot))
   for(const team of order)if(!team.inactive)deploy(world,team)
   world.scatterOre()
   resetFront(world)

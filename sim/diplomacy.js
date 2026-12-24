@@ -1,4 +1,4 @@
-import {active,canFound,chronicle,cores,country,enlist,fallNations,found,loyaltyTime,members,noticeTime,second,treatyTime} from './nations.js'
+import {active,canFound,chronicle,contenders,cores,country,enlist,fallNations,found,hasOpponents,loyaltyTime,members,noticeTime,second,setAlliance,sides} from './nations.js'
 import {deploy,surrender} from './dynasty.js'
 
 function majority(group,choice){
@@ -52,18 +52,19 @@ function treaty(world,home,other,action){
   setAlliance(world,home,other,action==='ally')
 }
 
-function setAlliance(world,home,other,allied){
-  for(const [nation,partner] of [[home,other],[other,home]]){
-    nation.treaties??={}
-    if(allied){
-      nation.allies.push(partner.id)
-      nation.treaties[partner.id]=world.tick+treatyTime
-    }else{
-      nation.allies=nation.allies.filter(id=>id!==partner.id)
-      delete nation.treaties[partner.id]
-    }
+const keepRivals='必须保留至少两个敌对国家'
+function allowed(world,team,action,other){
+  const home=country(world,team.nation)
+  const group=contenders(world)
+  if(group.length<2)return true
+  if(action==='ally')return hasOpponents(sides(world,group),home,other)
+  let from=home,to=other
+  if(action==='merge'){
+    const size=members(world,home.id).length-members(world,other.id).length
+    if(size>0||size===0&&home.id<other.id){from=other;to=home}
   }
-  chronicle(world,home.name+'与'+other.name+(allied?'缔结五分钟盟约':'解除盟约'))
+  const after=group.map(person=>(action==='merge'?person.nation===from.id:person===team)?to:country(world,person.nation))
+  return hasOpponents([...new Set(after)])
 }
 
 export function politics(world,team,action,target){
@@ -77,7 +78,7 @@ export function politics(world,team,action,target){
     if(action!=='join'||!team.round.entered||!home?.fallen||!other||other.fallen)throw Error('亡国后可投奔仍有据点的国家')
     if(!deploy(world,team,target))throw Error('该国暂无安全重生地')
     team.loyalUntil=world.tick+loyaltyTime
-    chronicle(world,team.name+' 投奔'+other.name+'国')
+    chronicle(world,team.name+' 在'+country(world,team.nation).name+'国重整旗鼓')
     return
   }
   if(action==='surrender')return surrender(world,team)
@@ -94,11 +95,13 @@ export function politics(world,team,action,target){
   }else if(['ally','merge','break'].includes(action)){
     if(!other||other.fallen||other===home)throw Error('对方国家已不存在')
     if(action!=='merge'&&home.allies.includes(target)!==(action==='break'))throw Error('盟约已变更')
+    if(action!=='break'&&!allowed(world,team,action,other))throw Error(keepRivals)
     team.vote={action,target}
     treaty(world,home,other,action)
   }else if(['independent','defect','restore','follow'].includes(action)){
     if(team.bid||team.loyalUntil>world.tick||team.shieldUntil>world.tick||team.exileUntil)throw Error('公告、效忠、保护或流亡期间不能再次变更归属')
     if(action==='defect'&&(!other||other.fallen||other===home))throw Error('投奔目标无效')
+    if(action==='defect'&&!allowed(world,team,action,other))throw Error(keepRivals)
     if(action==='restore'&&(!other?.fallen||!team.round.served.includes(target)))throw Error('只能复兴曾经效力的亡国')
     if(['independent','restore'].includes(action)&&(!canFound(world,team)||members(world,team.nation).length<2))
       throw Error('起兵需本国还有同伴、30 格连通领土和成熟的城镇中心')
@@ -122,6 +125,10 @@ function transfer(world,team){
   const followers=group.filter(other=>other.bid?.action==='follow'&&other.bid.target===team.id&&other.bid.at===at&&!other.exileUntil)
   if(action==='defect'){
     if(!destination||destination.fallen||!members(world,target).length)return
+    if(!allowed(world,team,action,destination)){
+      chronicle(world,team.name+' 转国取消，'+keepRivals)
+      return
+    }
   }else{
     if(!canFound(world,team)||group.length<=followers.length+1){
       chronicle(world,team.name+' 起兵失败，未满足建国条件')
@@ -171,12 +178,12 @@ export function autoPolicy(world,team,policy){
   if(policy==='balance'){
     if(list.length<3||strongest===nation||strength(strongest)<=list.slice(1).reduce((sum,other)=>sum+strength(other),0))return
     const partner=list.slice(1).find(other=>other!==nation&&!nation.allies.includes(other.id))
-    if(partner&&!team.vote)politics(world,team,'ally',partner.id)
+    if(partner&&!team.vote&&allowed(world,team,'ally',partner))politics(world,team,'ally',partner.id)
   }else if(policy==='claim'){
     if(canFound(world,team)&&team.support!==team.id)politics(world,team,'support',team.id)
   }else if(!(team.loyalUntil>world.tick)){
     if(policy==='defect'){
-      if(strongest!==nation&&cores(world,nation.id).length<=1&&strength(strongest)>=3*strength(nation))
+      if(strongest!==nation&&cores(world,nation.id).length<=1&&strength(strongest)>=3*strength(nation)&&allowed(world,team,policy,strongest))
         politics(world,team,policy,strongest.id)
     }else if(canFound(world,team)&&members(world,nation.id).length>1){
       const former=team.round.served.find(id=>country(world,id)?.fallen)
@@ -191,7 +198,9 @@ export function courtView(world,owner){
   const nations=active(world).map(nation=>{
     const group=members(world,nation.id)
     const seats=group.map(team=>({id:team.id,name:team.name,support:team.support,vote:team.vote,bid:team.bid}))
-    return {...nation,seats,land:group.reduce((sum,team)=>sum+team.linked,0),
+    const blocked=owner&&!owner.eliminated&&nation.id!==owner.nation?
+      ['ally','merge','defect'].filter(action=>!allowed(world,owner,action,nation)):[]
+    return {...nation,seats,blocked,land:group.reduce((sum,team)=>sum+team.linked,0),
       cores:cores(world,nation.id).length,safe:cores(world,nation.id,true).length}
   })
   return {nations,events:world.era.events,era:world.era.number,tick:world.tick,

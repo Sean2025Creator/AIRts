@@ -1,11 +1,11 @@
 import {program} from './execute.js'
 import {randomBytes} from 'node:crypto'
-import {STATS,BLUEPRINT,TYPES,generator,square,STOCK} from '../common.js'
+import {STATS,BLUEPRINT,TYPES,generator,square,STOCK,HARVEST_LIMIT,FLAGS} from '../common.js'
 import {tile,terrain,nearby,centers,walk,isSpawnTarget} from '../atlas.js'
 import {Grid,Routes} from './terrain.js'
 import {initRecord,checkVictory,rules} from './standings.js'
 import {deploy,resetArmy,advanceLives,newEra,refugeSites,nextInLine,expirePlayers,recover} from './dynasty.js'
-import {restoreNations} from './nations.js'
+import {restoreNations,fallNations} from './nations.js'
 import {advanceDiplomacy,autoPolicy} from './diplomacy.js'
 import {validateIdentity} from './players.js'
 import {Domain} from './domain.js'
@@ -21,8 +21,14 @@ const harvesters=['farm','lumber','quarry','depot','fish','watermill']
 const emptyArmy=Object.fromEntries(TYPES.map(kind=>[kind,0]))
 const sameKeys=(first,last)=>first.length===last.length&&first.every((key,index)=>key===last[index])
 
+function updateBot(team,program){
+  if(team.program?.code!==program.code)team.version++
+  team.program=program
+}
+
 export class World {
-  constructor(save={}){
+  constructor(save={},botProgram=null){
+    this.botProgram=botProgram
     this.tick=save.tick??0
     this.seed=save.seed??randomBytes(4).readUInt32LE()
     this.next=save.next??1
@@ -39,7 +45,8 @@ export class World {
       if(team.program&&team.program.kind!=='rules')legacy.push(team.program)
       if(legacy.length)team.legacyPrograms=legacy
       team.versions=versions.filter(version=>version.kind==='rules')
-      if(team.program?.kind==='rules')team.program=program(team.program)
+      if(team.bot&&botProgram)updateBot(team,botProgram)
+      else if(team.program?.kind==='rules')team.program=program(team.program)
       else if(team.program){
         team.program=null
         record(team,'旧版策略已停用，请上传 JSON 规则')
@@ -57,12 +64,20 @@ export class World {
     this.random=generator(this.seed+this.tick)
     this.front={points:save.front?.points?.slice(0,2)??[]}
     this.wear=save.wear??{}
+    for(const key in this.wear)this.wear[key]=Math.min(HARVEST_LIMIT,this.wear[key])
     this.harvested=new Set(save.harvested)
     restoreNations(this)
     expirePlayers(this)
+    fallNations(this)
     this.reindex()
     if(this.front.points.length!==2)resetFront(this)
     this.refresh()
+    if(this.botProgram&&!this.era.botsFilled){
+      this.balanceBots()
+      for(const team of this.teams){
+        if(team.bot&&!team.inactive&&!team.round.entered&&!deploy(this,team))team.waiting=this.tick
+      }
+    }
   }
   record=record
   abandon(item){
@@ -101,7 +116,24 @@ export class World {
     }
     this.dirty=false
   }
-  join(identity,bot=false){
+  balanceBots(){
+    if(!this.botProgram)return
+    const humans=this.teams.filter(team=>!team.bot&&!team.inactive).length
+    const needed=Math.max(0,15-humans)
+    const bots=this.teams.filter(team=>team.bot)
+    const names=new Set(this.teams.map(team=>team.name))
+    for(let number=1;bots.length<needed;number++){
+      const name='机器人'+String(number).padStart(2,'0')
+      if(!names.has(name))bots.push(this.register({name,flag:FLAGS[bots.length%FLAGS.length].name},true))
+    }
+    for(const [index,team] of bots.entries()){
+      team.inactive=index>=needed
+      updateBot(team,this.botProgram)
+    }
+    this.era.botsFilled=true
+    this.revision++
+  }
+  register(identity,bot){
     const id=this.teams.length+1
     const profile=validateIdentity(identity,this.teams)
     const team={id,key:bot?null:randomBytes(24).toString('hex'),bot,...profile,
@@ -109,6 +141,10 @@ export class World {
     initRecord(team,false)
     resetArmy(team,this.tick)
     this.teams.push(team)
+    return team
+  }
+  join(identity,bot=false){
+    const team=this.register(identity,bot)
     const queued=this.teams.some(other=>other!==team&&other.waiting<=this.tick)
     if(queued||!deploy(this,team)){
       team.waiting=this.tick
@@ -157,9 +193,8 @@ export class World {
         if(output)site[kind]=output
       }
       sites.push(site)
-      if(sites.length===128)break
     }
-    const frontier=border.slice(0,72).map(key=>({...centers[key],land:terrain[key]}))
+    const frontier=border.map(key=>({...centers[key],land:terrain[key]}))
     team.siteCache={sites,frontier,version,resources,border,mines:this.mines,mineCount:this.mines.length}
     return team.siteCache
   }

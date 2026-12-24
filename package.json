@@ -11,7 +11,7 @@
     "build": "node build.js",
     "bench": "node bench/server.js",
     "bench:cpu": "node bench/cpu.js",
-    "test": "node bench/locomotion.js && node bench/camps.js && node bench/dynasty.js && node bench/nations.js && node bench/front.js && node bench/simulation.js && node bench/strategy-limits.js && node bench/reconnect.js",
+    "test": "node bench/locomotion.js && node bench/camps.js && node bench/dynasty.js && node bench/nations.js && node bench/front.js && node bench/expansion.js && node bench/simulation.js && node bench/strategy-limits.js && node bench/reconnect.js",
     "battle": "node build.js --local && node server.js --local --arena",
     "dev": "node build.js --local && node --watch server.js --local",
     "bench:strategy": "node bench/strategy-speed.js"

@@ -1,12 +1,11 @@
-import {BLUEPRINT,STATS,STEP,CYCLE,square} from '../common.js'
+import {BLUEPRINT,STATS,HARVEST_LIMIT,HARVEST_STAGES as stages,square} from '../common.js'
 import {tile,size,terrain,centers,walk,adjacent,nearby,yieldTable} from '../atlas.js'
 import {friendly} from './nations.js'
 
-export const harvestStage=10*60*1000/(STEP*CYCLE)
-const stages=4
-const remaining=(world,key)=>Math.max(0,stages-Math.floor((world.wear[key]??0)/harvestStage))
+export const harvestStage=HARVEST_LIMIT/stages
+export const remaining=(world,key)=>Math.max(0,stages-Math.floor((world.wear[key]??0)/harvestStage))
 const neighborhoods=new Map()
-function around(point,radius){
+export function around(point,radius){
   const key=tile(point)
   if(centers[key]?.x!==point.x||centers[key].z!==point.z)return nearby(point,radius)
   const index=key+radius*size

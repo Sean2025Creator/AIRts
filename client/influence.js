@@ -1,6 +1,7 @@
 import * as Three from 'three'
 import {columns,rows} from '../land.js'
 import {terrain,colors,size} from '../atlas.js'
+import {HARVEST_STAGES} from '../common.js'
 
 const fieldShader=`
 uniform sampler2D provinces;
@@ -28,8 +29,15 @@ vec3 markTerritory(vec3 base){
     if(river)base=vec3(.046,.18,.24)*(.62+.72*light);
   }
   if(showResources){
-    vec3 tint=texelFetch(resources,ivec2(cell),0).rgb;
-    base=mix(base,tint,.72);
+    vec4 deposit=texelFetch(resources,ivec2(cell),0);
+    base=mix(base,deposit.rgb,.72);
+    base=mix(vec3(.077,.049,.031),base,deposit.a);
+    if(deposit.a==0.){
+      vec2 center=abs(local-.5);
+      float stroke=max(abs(center.x-center.y)-.052,max(center.x,center.y)-.28);
+      float feather=clamp(max(footprint.x,footprint.y)*.5,.008,.12);
+      base=mix(vec3(1.,.55,.22),base,smoothstep(-feather,feather,stroke));
+    }
     if(min(local.x,local.y)<.028)base*=.68;
   }
   if(!showInfluence||owner<1.)return base;
@@ -76,6 +84,16 @@ export class Influence {
   set visible(value){this.uniforms.showInfluence.value=value}
   get resources(){return this.uniforms.showResources.value}
   set resources(value){this.uniforms.showResources.value=value}
+  setYields(yields){
+    const texture=this.uniforms.resources.value
+    const data=texture.image.data
+    for(let offset=3;offset<data.length;offset+=4)data[offset]=255
+    for(const [key,stages] of yields)data[key*4+3]=Math.round(255*stages/HARVEST_STAGES)
+    texture.needsUpdate=true
+  }
+  yieldPercent(key){
+    return Math.round(this.uniforms.resources.value.image.data[key*4+3]*100/255)
+  }
   attach(material){
     material.onBeforeCompile=shader=>{
       Object.assign(shader.uniforms,this.uniforms)

@@ -80,11 +80,15 @@ export function bindCourt(ui,send){
       if(self&&nation!==home){
         const row=line(card,'div','')
         row.className='courtRow'
-        act(row,allied?'提议解盟':'提议结盟',allied?'break':'ally',nation.id)
-        act(row,'提议合并','merge',nation.id)
-        act(row,'叛变投奔','defect',nation.id,!!self.bid||!!cooldown||own.exile)
+        act(row,allied?'提议解盟':'提议结盟',allied?'break':'ally',nation.id,!allied&&nation.blocked.includes('ally'))
+        act(row,'提议合并','merge',nation.id,nation.blocked.includes('merge'))
+        act(row,'叛变投奔','defect',nation.id,!!self.bid||!!cooldown||own.exile||nation.blocked.includes('defect'))
+        if(nation.blocked.length)line(card,'small','须保留敌对国家，部分外交操作已禁用。')
       }
-      if(!home&&own?.entered&&own.eliminated)act(card,'投奔'+nation.name,'join',nation.id,!nation.safe)
+      if(!home&&own?.entered&&own.eliminated){
+        const found=nations.length===1
+        act(card,found?'另立新国':'投奔'+nation.name,'join',nation.id,!found&&!nation.safe)
+      }
     }
     const log=ui('annals')
     log.replaceChildren()

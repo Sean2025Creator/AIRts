@@ -1,5 +1,8 @@
 export const STEP=100
 export const CYCLE=50
+export const HARVEST_MINUTES=5
+export const HARVEST_STAGES=4
+export const HARVEST_LIMIT=HARVEST_MINUTES*60000/(STEP*CYCLE)
 export const LIMIT=240
 export const MARCH_MULTIPLIER=3
 export const STRATEGY_MAX_BYTES=16*1024

@@ -2,7 +2,7 @@ import {BUILDINGS,CONSTRUCTIBLE,TYPES,STRATEGY_MAX_BYTES,LIMIT} from '../common.
 
 const defaults={food:35,wood:30,stone:10,ore:8,coin:20,units:10,age:450}
 const signals=[...Object.keys(defaults),'shield','exile','lowPower']
-const commands=['build','train','workers','attack','send','priority','rally','farm','diplomacy']
+const commands=['build','expand','train','workers','attack','send','priority','rally','farm','diplomacy']
 
 function object(value,label,keys){
   if(!value||typeof value!=='object'||Array.isArray(value))throw Error(label+' 应为对象')
@@ -15,7 +15,7 @@ function number(value,key,max){
 }
 function plan(value){
   object(value,'计划',commands)
-  for(const [key,types,max] of [['train',TYPES,8],['build',CONSTRUCTIBLE,32]]){
+  for(const [key,types,max] of [['train',TYPES,8],['build',CONSTRUCTIBLE,32],['expand',CONSTRUCTIBLE,32]]){
     const list=value[key]
     if(list===undefined)continue
     if(!Array.isArray(list)||list.length>max||list.some(kind=>!types.includes(kind)))throw Error(key+' 类型无效或超过 '+max+' 项')
@@ -26,14 +26,22 @@ function plan(value){
   if('priority' in value&&![...BUILDINGS,...TYPES].includes(value.priority))throw Error('priority 类型无效')
   if('rally' in value&&!['home','west','east','support'].includes(value.rally))throw Error('rally 只支持 home、west、east 或 support')
   if('diplomacy' in value&&!['balance','independent','defect','restore','claim'].includes(value.diplomacy))throw Error('外交计划无效')
-  if(value.build){
+  if(value.build||value.expand){
     const counts=new Map()
-    const goals=value.build.map(kind=>{
+    const goals=(value.build??[]).map(kind=>{
       const count=(counts.get(kind)??0)+1
       counts.set(kind,count)
       return {kind,count}
     })
     Object.defineProperty(value,'goals',{value:goals})
+    if(value.expand?.length){
+      const cycle=new Map()
+      value.expand.forEach((kind,index)=>{
+        if(!cycle.has(kind))cycle.set(kind,{kind,base:counts.get(kind)??0,positions:[]})
+        cycle.get(kind).positions.push(index)
+      })
+      Object.defineProperty(value,'cycle',{value:[...cycle.values()]})
+    }
   }
   return Object.freeze(value)
 }

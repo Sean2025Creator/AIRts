@@ -4,7 +4,7 @@ import {join} from 'node:path'
 import {WebSocketServer} from 'ws'
 import {World} from './sim/world.js'
 import {frontView} from './sim/front.js'
-import {Strategies,validateProgram,publish} from './sim/program.js'
+import {Strategies,validateProgram,publish,program} from './sim/program.js'
 import {Projection,send} from './sim/network.js'
 import {login} from './sim/dynasty.js'
 import {validateSpawnPreference} from './sim/players.js'
@@ -24,7 +24,9 @@ await mkdir(dir,{recursive:true})
 const file=join(dir,'realms.json')
 let save
 try{save=JSON.parse(await readFile(file,'utf8'))}catch(error){if(error.code!=='ENOENT')throw error}
-const world=new World(save)
+const sdk=await readFile(new URL('./sdk/strategy.json',import.meta.url))
+const bots=process.argv.includes('--no-bots')?null:program({kind:'rules',code:sdk.toString()})
+const world=new World(save,bots)
 const strategies=new Strategies()
 let writing=Promise.resolve()
 function persist(){
@@ -36,13 +38,12 @@ function persist(){
   return writing
 }
 
-if(!save)await persist()
-const sdk=await readFile(new URL('./sdk/strategy.json',import.meta.url))
+if(!save||world.revision)await persist()
 const server=createServer((request,response)=>{
   if(request.url==='/health'){
     response.writeHead(200,{'Content-Type':'application/json'})
     response.end(JSON.stringify({tick:world.tick,era:world.era.number,hz:10,players:world.teams.filter(team=>!team.inactive).length,active:world.teams.filter(team=>!team.eliminated).length,
-      ai:world.teams.filter(team=>team.bot).length,scripts:world.teams.filter(team=>team.program&&!team.eliminated).length,
+      ai:world.teams.filter(team=>team.bot&&!team.inactive).length,scripts:world.teams.filter(team=>team.program&&!team.eliminated).length,
       runs:world.teams.reduce((sum,team)=>sum+team.runs,0),connections:sockets.clients.size,
       protocol:PROTOCOL,clientVersion,strategies:strategies.metrics,front:frontView(world),
       units:world.entities.length-world.buildings.length,buildings:world.buildings.length,...world.stats}))

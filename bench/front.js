@@ -2,10 +2,12 @@ import assert from 'node:assert/strict'
 import {World} from '../sim/world.js'
 import {advanceFront} from '../sim/front.js'
 import {economy} from '../sim/economy.js'
-import {statistics} from '../sim/network.js'
+import {statistics,Projection} from '../sim/network.js'
+import {FrameReader} from '../replication.js'
+import {Influence} from '../client/influence.js'
 import {newEra} from '../sim/dynasty.js'
 import {checkVictory,standings} from '../sim/standings.js'
-import {FLAGS} from '../common.js'
+import {FLAGS,STEP,CYCLE} from '../common.js'
 import {tile} from '../atlas.js'
 
 const passive={decide:()=>({})}
@@ -124,39 +126,54 @@ harvest.refresh()
 const initial=farm.output
 const sources=harvest.domain.sources.get(farm)
 assert.ok(sources.length)
-for(const [wear,ratio] of [[120,.75],[240,.5],[360,.25],[479,.25]]){
-  for(const key of sources)harvest.wear[key]=wear
-  harvest.refresh()
+const projection=new Projection(),reader=new FrameReader(),layer=new Influence()
+const viewer={send(packet){
+  const {roster}=reader.decode(packet)
+  if(roster)layer.setYields(roster.yields)
+}}
+for(const [count,ratio] of [[14,1],[15,.75],[30,.5],[45,.25],[59,.25],[60,0]]){
+  while(harvest.tick<count*CYCLE)harvest.step(passive)
+  projection.frame(harvest,viewer)
+  assert.equal(layer.yieldPercent(sources[0]),ratio*100)
+  assert.ok(sources.every(key=>harvest.wear[key]===count))
   assert.equal(farm.output,Math.ceil(initial*ratio))
 }
-harvest.tick=49
-economy(harvest,farmer,{farm:0})
-assert.equal(harvest.wear[sources[0]],479)
-harvest.tick=99
-economy(harvest,farmer,{})
-harvest.refresh()
-assert.equal(harvest.wear[sources[0]],480)
-assert.equal(farm.output,0)
+assert.equal(harvest.tick*STEP,300000)
 assert.equal(farm.depleted,true)
 assert.equal(harvest.domain.sources.get(farm).length,0)
-harvest.tick=149
-economy(harvest,farmer,{})
+harvest.step(passive)
 assert.equal(farm.staffed,false)
 const restored=reload(harvest)
-assert.equal(restored.wear[sources[0]],480)
+assert.equal(restored.wear[sources[0]],60)
 assert.equal(restored.byId.get(farm.id).output,0)
+const legacy=harvest.serialize()
+legacy.wear={...legacy.wear,[sources[0]]:480}
+assert.equal(new World(legacy).wear[sources[0]],60)
+projection.reset()
+projection.frame(restored,viewer)
+assert.equal(layer.yieldPercent(sources[0]),0)
+while(restored.tick<3600)restored.step(passive)
+assert.equal(restored.wear[sources[0]],48)
+projection.frame(restored,viewer)
+assert.equal(layer.yieldPercent(sources[0]),25)
+assert.equal(restored.byId.get(farm.id).output,Math.ceil(initial*.25))
+while(restored.tick<6000)restored.step({decide:()=>({farm:0})})
+projection.frame(restored,viewer)
+assert.equal(layer.yieldPercent(sources[0]),100)
+assert.equal(restored.wear[sources[0]],undefined)
 farmer.buildings.pop()
 harvest.reindex()
 harvest.refresh()
 assert.equal(harvest.validateSite(farmer,farm),'没有可利用的资源地块')
 assert.ok(!harvest.sites(farmer).sites.find(point=>tile(point)===tile(farm))?.farm)
 const mine=harvest.mines[0]
-harvest.wear[tile(mine)]=480
+harvest.wear[tile(mine)]=60
 harvest.refresh()
 assert.equal(mine.ore,0)
 assert.equal(harvest.domain.yieldAt(harvest,farmer,{...mine,kind:'depot'}),0)
 const wallSites=harvest.sites(farmer).sites.filter(item=>tile(item)!==tile(farm)).slice(0,8)
 for(const wall of wallSites)farmer.buildings.push({...wall,id:harvest.next++,owner:1,kind:'wall',left:0,connected:true,hp:240})
+harvest.tick=3049
 economy(harvest,farmer,{})
 assert.equal(farmer.defenseCost,2)
 newEra(harvest)

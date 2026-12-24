@@ -16,7 +16,7 @@ const dir=await mkdtemp(join(tmpdir(),'pinewatch-test-'))
 let server,address,clientVersion
 const clients=new Set()
 async function start(){
-  server=spawn(process.execPath,['server.js'],{env:{...process.env,HOST:'127.0.0.1',PORT:'0',WORLD_DIR:dir},stdio:['ignore','pipe','inherit']})
+  server=spawn(process.execPath,['server.js','--no-bots'],{env:{...process.env,HOST:'127.0.0.1',PORT:'0',WORLD_DIR:dir},stdio:['ignore','pipe','inherit']})
   const [line]=await once(server.stdout,'data',{signal:AbortSignal.timeout(10000)})
   address=line.toString().match(/http:\/\/127\.0\.0\.1:\d+/)[0]
   const html=await (await fetch(address)).text()

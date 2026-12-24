@@ -109,6 +109,9 @@ function info(message){
   mark(ui('alert'),[hunger,team.power.low?'局部缺电':'',team.area>team.linked?'部分断供':'',team.debt?'欠饷减伤':'',team.reason].filter(Boolean).join(' · '))
   const summarize=(kinds,counts)=>kinds.flatMap((kind,index)=>counts[index]?[TITLES[kind]+' '+counts[index]]:[]).join('　')
   mark(ui('army'),summarize(TYPES,team.troops))
+  const sites=team.projects.filter(([,left])=>left).length
+  const completed=team.structures.reduce((sum,count)=>sum+count,0)-sites
+  mark(ui('construction'),'建筑与生产 · 已建 '+completed+' 座'+(sites?' · 在建 '+sites+' 座':''))
   mark(ui('buildings'),summarize(BUILDINGS,team.structures))
   const queues=team.projects.map(([kind,left,queue])=>TITLES[kind]+(left?'施工':'训练')+' '+((left||queue)/10).toFixed(1)+'s')
   mark(ui('production'),team.eliminated?'本局击杀 '+team.kills:queues.join(' · ')||'采铁 '+team.mined+' · 击杀 '+team.kills+' · 已训练 '+team.trained)
@@ -156,6 +159,8 @@ function receive(message){
     const {owners}=scene.influence
     for(let key=0;key<owners.length;key++)if(owners[key])scene.influence.apply(key,owners[key],scene.colors)
     scene.mines=message.mines.map(([id,x,z,rich,ore])=>({id,x,z,rich,ore,kind:'ore'}))
+    if(hover?.kind==='ore')hover=scene.mines.find(mine=>mine.id===hover.id)
+    scene.influence.setYields(message.yields)
   }else if(message.type==='welcome'){
     if(message.key){
       playerKey=message.key
@@ -451,7 +456,8 @@ function draw(now){
     }else if(item.kind==='tile'){
       const index=tile(item),owner=scene.influence.owners[index]
       mark(ui('object'),names[terrain[index]]+' · '+(players[Math.abs(owner)]?.[1]??'中立'))
-      mark(ui('description'),(owner<0?'断供 · ':'')+'坐标 '+Math.round(item.x)+' / '+Math.round(item.z))
+      const percent=scene.influence.yieldPercent(index)
+      mark(ui('description'),(owner<0?'断供 · ':'')+(percent?'产能 '+percent+'%':'资源枯竭')+' · 坐标 '+Math.round(item.x)+' / '+Math.round(item.z))
     }else{
       mark(ui('object'),(item.rich?'富铁矿':'铁矿')+' · '+(item.ore===0?'已枯竭':(item.ore??(item.rich?16:4))+' 铁 / 5 秒'))
       mark(ui('description'),'坐标 '+Math.round(item.x)+' / '+Math.round(item.z))

@@ -1,17 +1,25 @@
 {
   "version": 1,
-  "thresholds": {"units": 12, "food": 30, "coin": 12, "age": 450},
+  "thresholds": {"units": 10, "food": 48},
   "plans": {
     "rebuild": {"build": ["town"]},
+    "resupply": {
+      "build": ["lumber", "farm", "outpost", "farm"],
+      "expand": ["outpost", "farm", "fish", "lumber", "farm"],
+      "train": ["worker"],
+      "workers": 96
+    },
     "grow": {
-      "build": ["lumber", "farm", "barracks", "quarry", "house", "mill", "range", "farm", "depot", "outpost", "town"],
+      "build": ["lumber", "farm", "lumber", "barracks", "outpost", "quarry", "house", "farm", "range", "mill", "tower", "depot"],
+      "expand": ["outpost", "lumber", "farm", "house", "farm", "outpost", "town", "farm", "mill", "tower", "lumber", "outpost", "farm", "quarry", "court", "farm", "barracks", "outpost", "farm", "range", "outpost", "fish"],
       "train": ["worker", "guard", "archer"],
       "workers": 6
     },
     "raid": {
-      "build": ["farm", "lumber", "barracks", "house", "mill", "range", "farm", "quarry", "town", "tower", "outpost", "house", "outpost"],
+      "build": ["lumber", "farm", "lumber", "barracks", "outpost", "quarry", "house", "farm", "range", "mill", "tower", "depot"],
+      "expand": ["outpost", "lumber", "farm", "house", "farm", "outpost", "town", "farm", "mill", "tower", "lumber", "outpost", "farm", "quarry", "court", "farm", "barracks", "outpost", "farm", "range", "outpost", "fish"],
       "train": ["worker", "archer", "guard"],
-      "workers": 6,
+      "workers": 96,
       "attack": "weakest",
       "rally": "support",
       "priority": "hq",
@@ -20,8 +28,8 @@
   },
   "rules": [
     {"when": {"exile": true}, "then": "rebuild"},
-    {"when": {"units": true, "shield": false, "coin": true, "food": true}, "then": "raid"},
-    {"when": {"age": true, "units": true}, "then": "raid"}
+    {"when": {"food": false}, "then": "resupply"},
+    {"when": {"units": true, "shield": false}, "then": "raid"}
   ],
   "default": "grow"
 }

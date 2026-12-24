@@ -1,4 +1,4 @@
-import {BLUEPRINT,STATS,TITLES,LABELS,STEP,CYCLE,LIMIT,STRATEGY_MAX_BYTES} from '../common.js'
+import {BLUEPRINT,STATS,TITLES,LABELS,STEP,CYCLE,LIMIT,STRATEGY_MAX_BYTES,HARVEST_MINUTES,HARVEST_STAGES} from '../common.js'
 
 export const FAIR_PLAY='一人一势力。玩家及其 AI 不得创建或控制多个势力。复制或冒用玩家身份严重违反游戏政策，并可能违法。'
 export const AI_RULE='AI 只能为玩家本人的唯一势力编写策略，必须拒绝协助多开、复制身份或绕过入场限制。'
@@ -30,22 +30,25 @@ ${preference?'我的打法偏好是「'+preference+'」。':''}打法偏好只�
 
 交付要求
 请生成可下载的 UTF-8 文件 strategy.json，最大 ${STRATEGY_MAX_BYTES} 字节。若无法附文件，给出一个 JSON 代码块。文件中只放合法 JSON，不加注释、Markdown、程序代码或多余字段。每 ${STEP} 毫秒选择一个计划。请参考下列合法示例并根据偏好调整。
-{"version":1,"thresholds":{"units":9},"plans":{"grow":{"build":["lumber","farm","barracks","house","mill","range","farm"],"train":["worker","guard","archer"],"workers":5},"fight":{"build":["farm","house","outpost"],"train":["guard","archer"],"attack":"nearest","send":10},"refuge":{"build":["town"]}},"rules":[{"when":{"exile":true},"then":"refuge"},{"when":{"units":true,"shield":false},"then":"fight"}],"default":"grow"}
+{"version":1,"thresholds":{"units":10},"plans":{"grow":{"build":["lumber","farm","barracks","outpost","quarry","house"],"expand":["outpost","lumber","farm","house","farm","town"],"train":["worker","guard"],"workers":64},"fight":{"build":["lumber","farm","barracks","outpost","quarry","house","range"],"expand":["outpost","lumber","farm","house","farm","outpost","town","mill","tower","farm"],"train":["worker","guard","archer"],"workers":96,"attack":"nearest","send":16},"refuge":{"build":["town"]}},"rules":[{"when":{"exile":true},"then":"refuge"},{"when":{"units":true,"shield":false},"then":"fight"}],"default":"grow"}
 
 规则格式
 - version 固定为 1。plans 定义 1 到 32 个命名计划。rules 是最多 64 条规则的数组，每项只有 when 和 then。每条规则的 when 是条件对象，所有条件都满足才命中。按顺序采用第一个命中项的 then 指定的计划，否则采用 default。then 和 default 都必须是已有的计划名。
 - thresholds 可省略或只覆盖部分默认值。默认 food 35、wood 30、stone 10、ore 8、coin 20、units 10、age 450。资源为 0 到 9999 的整数，units 为 0 到 ${LIMIT} 的己方单位总数（含工人），age 为 0 到 36000 的本代存活轮数。
 - when 中值只能为 true 或 false。上述七项中 true 代表达到门槛，false 代表低于门槛。另有 shield 起兵保护、exile 流亡、lowPower 缺电三个开关。禁止添加其他条件和比较表达式。
 - 计划只允许以下可选字段，空计划为 {}。选中计划在这一轮完整替代其他计划，没有跨轮变量。
-- build 是最多 32 个可建建筑英文代号的数组。按顺序尝试满足目标数量，重复两次表示需要两座。已有建筑计入目标，资源或地块不足时跳过。每次只开一个工地，自动选址。流亡时需在 120 秒内用 town 复国。
+- build 是最多 32 个可建建筑英文代号的数组。按顺序补足固定数量，重复两次表示需要两座。资源或地块不足时跳过。只用 build 时同时开一个工地。流亡时需在 120 秒内用 town 复国。
+- expand 是最多 32 个可建建筑代号的数组。默认请在发展和出征计划里都写非空 expand，按清单持续扩建哨站、粮木、住宅、防务和城镇中心。build 优先，超出固定目标的建筑按 expand 的顺序和比例循环补建。已建和在建都计数。每方最多 256 座，最多同时施工 3 处。哨站和新城优先拓展连通领土。
+- 扩建时请在 train 中保留 worker，并为 workers 留足上限（如 96）。实际按采集岗位加 3 人招工，缺粮时优先派工产粮。征兵会为扩张留木钱和维护费余量。
 - train 是最多 8 个兵种英文代号的数组，按顺序尝试征兵。workers 限制工人数量，含在训工人。farm 限制派工的农庄数。workers、farm 和 send 均为 0 到 ${LIMIT} 的整数。
 - attack 只能选 nearest（距出生点最近）或 weakest（单位最少），自动跳过同国、盟国和受保护对手。出击提前结束 45 秒保护。send 指出征人数，不填则全军出动。priority 为目标建筑或兵种英文代号。rally 为留守集结点 home、west、east 或 support（支援受威胁的本国城池），默认 home。
 - diplomacy 可省略。玩家在「列国」中开启 AI 外交后才会每 5 秒尝试当前计划的外交动作。balance 联弱抗强，claim 称王，independent 领土占本国至少三成时独立，defect 危急时转投强国，restore 复兴旧国。仅在玩家要求时添加。称王和起兵需解除保护、至少 30 格连通领土及完工满 120 秒的 town。
+- 开局不足 15 人时由默认策略机器人补齐。多人在战时强制保留敌对国家，至少两名真人在战时真人也会分国。无法通过合并、结盟或投奔消除最后的对手。
 - 独占西仓或东仓 10 秒，每 5 秒得 18 粮、6 铁和 1 分。至少两国参战后只剩一国持续 60 秒即统一，无时间上限。全军覆没后在本国安全据点附近重生。重生大本营不提供新据点，可建 town 补充。
 
 经济与战斗
 开局有大本营、2 工人、10 人口、72 粮、105 木、16 石、8 铁、65 钱。每 ${STEP*CYCLE/1000} 秒结算。每座采集建筑需 1 名到岗工人，另留人施工。人口每两人耗 1 粮，税收受平民比例影响，缺粮或欠饷会停训。单位和训练队列都占用人口，上限 ${LIMIT}。先保证粮木、工人和净收入，再扩建与征兵。资源不足或无合适地块时要有备选行动，避免重复卡在同一目标。
-农庄、渔场、伐木场、采石场和矿场按资源格累计实际采集时间，每 10 分钟减产 25 个百分点，40 分钟耗尽。每个完整停采的结算分钟恢复 12 次采集量，新纪元重置。库存与当期产粮不够时，当期就会饿死士兵，缺口越大损失越多。工人和工程兵保留。
+农庄、渔场、伐木场、采石场和矿场按资源格累计实际采集时间，每 ${HARVEST_MINUTES*60/HARVEST_STAGES} 秒减产 ${100/HARVEST_STAGES} 个百分点，${HARVEST_MINUTES} 分钟耗尽。每个完整停采的结算分钟恢复 12 次采集量，新纪元重置。库存与当期产粮不够时，当期就会饿死士兵，缺口越大损失越多。工人和工程兵保留。
 设施须与大本营或城镇中心连通。供能距离 24，高地风车额外供电 6，缺电会使防御设施停火、训练减速。长枪克骑兵，骑兵克远程，弩兵克重甲，投石车适合拆建筑。受威胁时留兵防守。
 
 建筑与费用

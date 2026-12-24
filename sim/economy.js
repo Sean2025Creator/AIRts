@@ -1,7 +1,7 @@
 import {refugeSites} from './dynasty.js'
 import {BLUEPRINT,STATS,TITLES,STOCK,LABELS,LIMIT,CYCLE,square} from '../common.js'
-import {centers,terrain,tile,occupied} from '../atlas.js'
-import {harvestStage} from './domain.js'
+import {centers,terrain,tile,occupied,walk} from '../atlas.js'
+import {around,remaining} from './domain.js'
 import {coreDelay} from './nations.js'
 
 const affordable=(team,cost)=>Object.keys(cost).every(key=>team[key]>=cost[key])
@@ -57,13 +57,20 @@ function starve(world,team,deficit,upkeep){
   world.stats.starved+=losses
   if(team.hunger===1||team.hunger%12===0)world.record(team,'缺粮 '+deficit+'，饿死 '+losses+' 名士兵')
 }
+function setWear(world,key,count){
+  const before=remaining(world,key)
+  if(count>0)world.wear[key]=count
+  else delete world.wear[key]
+  if(before===remaining(world,key))return false
+  world.revision++
+  return true
+}
 export function regenerate(world){
   if((world.tick+1)%(CYCLE*12))return
   let changed=false
   for(const key in world.wear){
     if(!world.harvested.has(Number(key))){
-      world.wear[key]=Math.max(0,world.wear[key]-12)
-      if(!world.wear[key])delete world.wear[key]
+      setWear(world,key,world.wear[key]-12)
       changed=true
     }
   }
@@ -83,10 +90,8 @@ function account(world,team){
     if(resource&&item.staffed&&item.connected&&item.output){
       gross[resource]+=team.hunger>=2?Math.ceil(item.output/2):item.output
       for(const key of world.domain.sources.get(item)??[]){
-        const count=world.wear[key]??0
-        world.wear[key]=count+1
+        if(setWear(world,key,(world.wear[key]??0)+1))team.siteCache=null
         world.harvested.add(key)
-        if((count+1)%harvestStage===0)team.siteCache=null
       }
     }
   }
@@ -118,12 +123,14 @@ function account(world,team){
   if(team.hunger===1)world.record(team,'缺粮，停止征兵与人口增长')
   if(team.hunger===2)world.record(team,'持续缺粮，采集产量减半')
 }
-export function validateSite(world,team,point){
+const parallelSites=3
+const canBuild=unit=>unit.kind==='worker'||unit.kind==='engineer'
+export function validateSite(world,team,point,limit=1){
   const spec=BLUEPRINT[point.kind]
   if(!spec?.cost||!occupied(point)||terrain[tile(point)]==='bridge')return '地形不可建设'
-  if(!team.units.some(unit=>['worker','engineer'].includes(unit.kind)))return '没有施工人员'
+  if(!team.units.some(canBuild))return '没有施工人员'
   if(team.buildings.length>=256)return '已达建筑安全上限'
-  if(team.buildings.some(item=>item.left))return '工地尚未完工'
+  if(team.buildings.filter(item=>item.left).length>=limit)return '工地尚未完工'
   if(!world.domain.legal(team,point))return '需要连通领土，只有哨站可向相邻中立地扩张'
   if(world.buildings.some(item=>tile(item)===tile(point))||world.mines.some(mine=>tile(mine)===tile(point)))return '地块已占用'
   if((spec.resource||point.kind==='watermill')&&!world.domain.yieldAt(world,team,point))return '没有可利用的资源地块'
@@ -131,11 +138,28 @@ export function validateSite(world,team,point){
   return missing?LABELS[missing]+'不足':''
 }
 
-function chooseSite(world,team,goals){
-  if(team.buildings.length>=256||team.buildings.some(item=>item.left))return
+function growthScore(world,site,reach){
+  let gain=0
+  for(const key of around(site,reach)){
+    if(world.domain.claims[key]||!walk[key])continue
+    gain+=1
+    if(terrain[key]==='forest'||terrain[key]==='fertile')gain+=remaining(world,key)
+  }
+  return gain
+}
+function nextGoals(plan,counts){
+  if(!plan.cycle)return plan.goals
+  const extra=plan.cycle.map(({kind,base,positions})=>{
+    const built=Math.max(0,(counts[kind]??0)-base)
+    const order=Math.floor(built/positions.length)*plan.expand.length+positions[built%positions.length]
+    return {kind,count:Infinity,order}
+  })
+  return plan.goals.concat(extra.sort((first,last)=>first.order-last.order))
+}
+function chooseSite(world,team,plan,projects){
   const counts=Object.create(null)
   for(const item of team.buildings)counts[item.kind]=(counts[item.kind]??0)+1
-  for(const {kind,count} of goals){
+  for(const {kind,count} of nextGoals(plan,counts)){
     const spec=BLUEPRINT[kind]
     if((counts[kind]??0)>=count||!affordable(team,spec.cost))continue
     if(team.exileUntil){
@@ -144,43 +168,64 @@ function chooseSite(world,team,goals){
       if(site)return {kind,x:site.x,z:site.z}
       return
     }
+    if((spec.resource||kind==='watermill')&&projects.some(item=>item.kind===kind))continue
+    const extendsBorder=plan.cycle&&(kind==='town'||kind==='outpost')
+    if(extendsBorder&&projects.some(item=>item.kind==='town'||item.kind==='outpost'))continue
     const {sites,frontier}=world.sites(team)
     const options=kind==='outpost'?frontier:sites
+    const roots=plan.cycle?team.buildings.filter(item=>BLUEPRINT[item.kind].root&&!item.left):[]
     let best,score=-Infinity
     for(const site of options){
       const yieldAtSite=site[kind]??0
       if((spec.resource||kind==='watermill')&&!yieldAtSite)continue
-      const value=yieldAtSite*1e7-square(site,team.spawn)
+      const gain=extendsBorder?growthScore(world,site,spec.reach):yieldAtSite
+      let distance=Infinity
+      for(const root of roots)distance=Math.min(distance,square(site,root))
+      const value=gain*1e7-(roots.length?distance:square(site,team.spawn))
       if(value>score){best=site;score=value}
     }
     if(best)return {kind,x:best.x,z:best.z}
   }
 }
 function construct(world,team,plan){
-  const build=plan.goals?chooseSite(world,team,plan.goals):plan.build
+  const projects=team.buildings.filter(item=>item.left)
+  const crew=team.units.filter(canBuild)
+  const limit=plan.cycle&&!team.exileUntil?Math.min(parallelSites,Math.max(1,crew.length-team.buildings.filter(item=>item.staffed).length)):1
+  const ready=projects.length<limit&&team.buildings.length<256&&crew.length&&
+    (!plan.cycle||world.tick===team.born||(world.tick+team.id)%5===0)
+  const build=ready&&(plan.goals?chooseSite(world,team,plan,projects):plan.build)
   if(build){
     const point={...centers[tile(build)],kind:build.kind}
-    team.last=occupied(build)?validateSite(world,team,point):'不在陆地范围'
+    team.last=occupied(build)?validateSite(world,team,point,limit):'不在陆地范围'
     if(!team.last){
       const spec=BLUEPRINT[point.kind]
       const project={id:world.next++,owner:team.id,...point,hp:spec.hp,left:spec.build,queue:0,ready:0}
       spend(team,spec.cost)
+      projects.push(project)
       team.buildings.push(project)
       world.buildings.push(project)
       world.occupiedSites?.add(tile(project))
       team.siteCache=null
     }
   }
-  const site=team.buildings.find(item=>item.left)
-  if(!site)return
+  for(const site of projects)workSite(world,team,site,crew)
+}
+function workSite(world,team,site,crew){
   if(!world.domain.legal(team,site)){
     site.stalled=(site.stalled??0)+1
     if(site.stalled>=50){site.hp=0;world.record(team,'失去施工地，撤销工地')}
     return
   }
   site.stalled=0
-  const crew=team.units.filter(unit=>['worker','engineer'].includes(unit.kind))
-  const builder=crew.find(unit=>unit.id===site.builder)??crew.sort((first,last)=>square(site,first)-square(site,last))[0]
+  let builder=crew.find(unit=>unit.id===site.builder&&unit.task!==3)
+  if(!builder){
+    let best=Infinity
+    for(const unit of crew){
+      if(unit.task===3)continue
+      const score=square(unit,site)+(world.byId.get(unit.job)?.staffed?1e7:0)
+      if(score<best){builder=unit;best=score}
+    }
+  }
   if(!builder)return
   site.builder=builder.id
   builder.task=3
@@ -201,6 +246,10 @@ function production(world,team,plan){
   let farms=plan.farm??Infinity
   const needs=team.buildings.filter(item=>!item.left&&item.connected&&item.output&&BLUEPRINT[item.kind].resource)
   for(const item of team.buildings)if(item.staffed)item.staffed=false
+  if(plan.cycle&&workers.length<needs.length&&team.food<team.population){
+    const food=item=>BLUEPRINT[item.kind].resource==='food'?item.output:0
+    needs.sort((first,last)=>food(last)-food(first))
+  }
   if(plan.jobs){
     const order=new Map(plan.jobs.map((id,index)=>[id,index]))
     needs.sort((first,last)=>(order.get(first.id)??Infinity)-(order.get(last.id)??Infinity))
@@ -223,16 +272,27 @@ function production(world,team,plan){
   if(world.tick%CYCLE===CYCLE-1)account(world,team)
 }
 function train(world,team,plan){
-  let {free}=census(team)
+  let {free,income,wages}=census(team)
+  let workerLimit=plan.workers
+  let reserve
+  if(plan.cycle){
+    const jobs=team.buildings.filter(item=>BLUEPRINT[item.kind].resource&&(item.output||item.left)).length
+    workerLimit=Math.min(workerLimit??LIMIT,jobs+parallelSites)
+    reserve=jobs>=6&&plan.expand.includes('town')?BLUEPRINT.town.cost:
+      plan.expand.includes('outpost')?BLUEPRINT.outpost.cost:{}
+    for(const item of team.buildings)if(item.training&&item.training!=='worker')wages+=STATS[item.training].wage??1
+  }
   let workers=0
-  if(plan.workers!==undefined){
+  if(workerLimit!==undefined){
     for(const unit of team.units)if(unit.kind==='worker')workers++
     for(const item of team.buildings)if(item.training==='worker')workers++
   }
   for(const kind of plan.train??[]){
-    if(kind==='worker'&&workers>=plan.workers)continue
+    if(kind==='worker'&&workers>=workerLimit)continue
     const spec=STATS[kind]
     if(!free||team.hunger||team.debt||!affordable(team,spec.cost))continue
+    if(reserve&&kind!=='worker'&&(team.wood-(spec.cost.wood??0)<(reserve.wood??0)||
+      team.coin-spec.cost.coin<(reserve.coin??0)||income*.88-wages-team.maintenance<(spec.wage??1)))continue
     const producer=team.buildings.find(item=>!item.left&&item.connected&&!item.queue&&BLUEPRINT[item.kind].trains?.includes(kind))
     if(!producer)continue
     spend(team,spec.cost)
@@ -240,6 +300,7 @@ function train(world,team,plan){
     producer.queue=spec.train
     producer.training=kind
     if(kind==='worker')workers++
+    else wages+=spec.wage??1
   }
   for(const item of team.buildings){
     if(!item.queue||!item.connected||team.hunger||team.debt||(item.offline&&world.tick%2))continue
