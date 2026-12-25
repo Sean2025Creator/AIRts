@@ -1,8 +1,8 @@
-import {flagColor,STEP} from '../common.js'
+import {flagColor,STEP,BOUNTIES} from '../common.js'
 
-export function eraClock({era,start,tick,leader,victory,leaderName,nations}){
+export function eraClock({era,start,tick,leader,victory,leaderName,players}){
   const seconds=Math.ceil(Math.max(0,leader?victory-tick:tick-start)*STEP/1000)
-  const label=leader?leaderName+'统一':nations+' 国'
+  const label=leader?leaderName+'统一':players+' 方'
   return '第 '+era+' 纪元 · '+label+' '+String(Math.floor(seconds/60)).padStart(2,'0')+':'+String(seconds%60).padStart(2,'0')
 }
 
@@ -53,13 +53,13 @@ export function bindRanks(ui,send){
         }
         cell.append(details)
       }
-      hint='至少两国参战后，唯一存续的国家保持 60 秒即获胜。临近统一时转国或新加入的诸侯不计胜场。'
+      hint='至少两方参战后，最后一方独存 60 秒即统一。所有势力同时覆灭则无人获胜。'
       empty='首个纪元尚未结束'
     }else if(view==='history'){
       summary='我的历代战绩 · 最近 30 代'
       row(header,['世代','结局','纪元','存续','峰值','击杀','策略'],true)
       for(const life of history)row(body,[life.life,life.reason,life.era,duration(life.duration),life.peak,life.kills,'v'+life.version])
-      hint='每一代在灭亡、离线退场或纪元结束时记入。复国成功会延续当前世代。'
+      hint='淘汰、离线退场或纪元结束时记录。本局淘汰后下局再战。'
       empty=own?'尚无结束的世代':'加入战局后可查看个人记录'
     }else{
       const all=view==='all'
@@ -67,10 +67,10 @@ export function bindRanks(ui,send){
       const entries=all?overall:current.map(id=>byId.get(id))
       const rank=entries.findIndex(entry=>entry.id===own)+1
       summary=entries.length+' 方参战'+(own?(rank?'　我的排名 · 第 '+rank+' 名':'　等待参战'):'')
-      row(header,all?['排名','玩家','胜场','局数','峰值和','最高','击杀']:['排名','玩家','国家','状态','总分','据点','灭敌势力','连通','峰值','击杀'],true)
+      row(header,all?['排名','玩家','胜场','局数','峰值和','最高','击杀']:['排名','玩家','状态','总分','击杀','淘汰','赏金','据点','连通','峰值'],true)
       entries.forEach((entry,index)=>{
         const line=row(body,[index+1,entry.name+(entry.id===own?' · 我':''),
-          ...(all?[entry.wins,entry.games,entry.total,entry.best,entry.allKills]:[entry.nation??'—',entry.status,entry.score,entry.points,entry.conquests,entry.linked,entry.peak,entry.kills])])
+          ...(all?[entry.wins,entry.games,entry.total,entry.best,entry.allKills]:[entry.status,entry.score,entry.kills,entry.conquests,entry.bounty,entry.points,entry.linked,entry.peak])])
         line.classList.toggle('mine',entry.id===own)
         line.classList.toggle('medal',index<3)
         const flag=document.createElement('i')
@@ -85,7 +85,7 @@ export function bindRanks(ui,send){
         }
       })
       hint=all?'按胜场、历局连通领土峰值之和、总击杀依次排名。含本局。':
-        '总分为连通格数加据点积分，每消灭一方另得 30 分。独占粮仓半径 18 内 10 秒后，每 5 秒得 18 粮、6 铁和 1 分。'
+        '每次击杀 +'+BOUNTIES.kill.points+' 分，淘汰一方 +'+BOUNTIES.conquest.points+' 分，再加连通格数与据点积分。赏金为本局实际入库的钱。'
     }
     ui('rankSummary').textContent=summary
     ui('rankHint').textContent=hint

@@ -9,7 +9,6 @@ import {Projection,send} from './sim/network.js'
 import {login} from './sim/dynasty.js'
 import {validateSpawnPreference} from './sim/players.js'
 import {standings} from './sim/standings.js'
-import {courtView,politics} from './sim/diplomacy.js'
 import {STEP} from './common.js'
 import {PROTOCOL} from './replication.js'
 import {verifyClient} from './release.js'
@@ -74,22 +73,6 @@ async function handle(socket,message){
     return
   }
   if(message.type==='hello')return socket.close(1008,'duplicate hello')
-  if(message.type==='court'){
-    send(socket,'court',courtView(world,socket.own))
-    return
-  }
-  if(message.type==='politics'){
-    const team=socket.own
-    try{
-      if(!team||team.id!==message.id||team.inactive||world.era.number!==message.era)throw Error('请刷新列国状态')
-      if(!Number.isSafeInteger(message.target)||message.target<0)throw Error('请选择有效目标')
-      politics(world,team,message.action,message.target)
-      socket.refresh=true
-      send(socket,'court',{...courtView(world,team),result:'指令已生效'})
-      persist()
-    }catch(error){send(socket,'court',{...courtView(world,team),result:error.message})}
-    return
-  }
   if(message.type==='standings'){
     send(socket,'standings',standings(world,socket.own))
     return

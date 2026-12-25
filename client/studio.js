@@ -112,7 +112,7 @@ export function bindStudio(ui,send,notice){
       if(team.id!==owner)return
       canUndo=team.undo
       controls()
-      ui('current').textContent=team.kind?(team.eliminated?team.waiting!=null?'候补中':team.revive?'等待重生':'可投奔他国':'运行中')+' · '+'JSON 规则'+' · v'+team.version:'尚未发布策略'
+      ui('current').textContent=team.kind?(team.eliminated?team.waiting!=null?'候补中':'已淘汰，下局生效':'运行中')+' · '+'JSON 规则'+' · v'+team.version:'尚未发布策略'
     },
     feedback(message){
       busy=false

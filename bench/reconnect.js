@@ -131,7 +131,7 @@ try{
   const first=await connect()
   const empty=await first.frame()
   snapshot(empty,0,0)
-  assert.equal(empty.stats.nations,0)
+  assert.equal(empty.stats.players,0)
   assert.equal(empty.stats.victory,0)
   assert.equal(empty.add.length,0)
   const profile={name:'断线演练',flag:'青龙'}
@@ -167,14 +167,13 @@ try{
   assert.equal(own,before.players+1)
   let joined
   do{joined=await first.frame()}while(joined.focus?.own!==own)
-  first.send('court')
-  const court=await first.reply()
-  assert.equal(court.own.id,own)
-  assert.equal(court.nations.length,1)
-  assert.ok(!JSON.stringify(court).includes(key))
-  assert.ok(!JSON.stringify(court).includes(code))
-  first.send('politics',{action:'auto',target:0,id:own,era:court.era})
-  assert.equal((await first.reply()).own.auto,true)
+  first.send('standings')
+  const board=await first.reply()
+  assert.equal(board.own,own)
+  assert.deepEqual(board.current,[own])
+  assert.equal(board.overall[0].bounty,0)
+  assert.ok(!JSON.stringify(board).includes(key))
+  assert.ok(!JSON.stringify(board).includes(code))
   assert.ok(joined.focus.editable)
   assert.ok(square(joined.focus.spawn,centers[west])<=spawnRadius**2)
   assert.equal(joined.stats.focus.spawnPreference,west)
@@ -250,7 +249,7 @@ try{
   assert.equal(saved.teams[own-1].version,3)
   saved.teams[own-1].kills=17
   saved.teams[own-1].round.peak=230
-  Object.assign(saved.era,{contested:true,leader:saved.teams[own-1].nation,since:saved.tick-rules.hold+1})
+  Object.assign(saved.era,{contested:true,leader:own,since:saved.tick-rules.hold+1})
   await writeFile(file,JSON.stringify(saved))
   for(const attempt of [1,2]){
     await start()

@@ -25,13 +25,13 @@ export function resetFront(world){
 
 export function advanceFront(world){
   const {front,tick}=world
-  const teams=world.teams.filter(team=>!team.eliminated&&!team.exileUntil&&team.shieldUntil<=tick)
+  const teams=world.teams.filter(team=>!team.eliminated&&team.shieldUntil<=tick)
   for(const point of front.points){
     const present=new Set()
     world.grid.visit(point,radius,item=>{
       if(item.hp&&STATS[item.kind]?.damage&&teams.includes(world.teams[item.owner-1]))present.add(item.owner)
     })
-    point.contested=new Set([...present].map(id=>world.teams[id-1].nation)).size>1
+    point.contested=present.size>1
     if(!present.has(point.owner))point.owner=0
     const challenger=present.size&&!point.contested&&!point.owner?present.values().next().value:0
     if(!challenger||challenger!==point.challenger)point.progress=0

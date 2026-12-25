@@ -5,7 +5,7 @@ import {census} from './economy.js'
 import {size} from '../atlas.js'
 import {rules,scoreOf} from './standings.js'
 import {frontView} from './front.js'
-import {country,active} from './nations.js'
+import {supplySchedule} from './supplies.js'
 import {harvestStage,remaining} from './domain.js'
 
 function flagsFor(item){
@@ -20,16 +20,17 @@ export function send(socket,type,payload={}){
 export function statistics(world,socket){
   const team=socket.own&&!socket.own.eliminated?socket.own:socket.selected
   return {type:'stats',tick:world.tick,totals:world.stats,players:world.teams.filter(team=>!team.eliminated).length,
-    era:world.era.number,start:world.era.start,leader:world.era.leader,nations:active(world).length,
-    leaderName:country(world,world.era.leader)?.name,
+    era:world.era.number,start:world.era.start,leader:world.era.leader,
+    leaderName:world.teams[world.era.leader-1]?.name,
     headline:world.era.events[0],
     victory:world.era.leader?world.era.since+rules.hold:0,
     previous:world.results[0]?{winner:world.results[0].winner,reason:world.results[0].reason}:null,
     count:world.entities.length-world.buildings.length,buildings:world.buildings.length,
     battle:world.battle??null,
     front:frontView(world),
+    supply:supplySchedule(world),
     focus:team&&{id:team.id,spawn:team.spawn,ore:team.ore,food:team.food,power:team.power,
-      life:team.life,exile:team.exileUntil??0,shield:team.shieldUntil,maintenance:team.maintenance??0,
+      life:team.life,shield:team.shieldUntil,maintenance:team.maintenance??0,
       stock:STOCK.map(key=>team[key]),flow:team.flow,population:{...census({...team}),total:team.population},
       hunger:team.hunger,starved:team.starved??0,debt:team.debt,area:team.area,linked:team.linked,score:scoreOf(team),
       points:team.round.points??0,defenseCost:team.defenseCost??0,
@@ -39,7 +40,7 @@ export function statistics(world,socket){
       structures:BUILDINGS.map(kind=>team.buildings.filter(item=>item.kind===kind).length),
       projects:team.buildings.filter(item=>item.left||item.queue).map(item=>[item.kind,item.left,item.queue]),
       mined:team.mined,kills:team.kills+team.round.kills,trained:team.trained,eliminated:team.eliminated,
-      waiting:team.waiting??null,nation:country(world,team.nation)?.name,revive:!!team.revive,
+      waiting:team.waiting??null,bounty:team.round.bounty??0,conquests:team.round.conquests??0,siegeUntil:team.round.siegeUntil??0,
       ...(team===socket.own&&{
         spawnPreference:team.spawnPreference,
         log:team.log.slice(0,4),runs:team.runs,failures:team.failures,
@@ -133,6 +134,7 @@ export class Projection {
     this.previous=this.older=null
     this.revision=null
     this.lastStats=null
+    this.lastRoster=null
     this.pendingShots=[]
   }
   frame(world,socket){
@@ -151,7 +153,6 @@ export class Projection {
     const changed=full||this.revision!==world.revision
     const roster=changed&&{
       list:world.teams.filter(team=>!team.inactive).map(team=>[team.id,team.name,team.spawn.x,team.spawn.z,team.bot,team.flag,team.eliminated]),
-      nations:active(world).map(({id,name,color})=>({id,name,color,members:world.teams.filter(team=>team.nation===id&&!team.inactive).map(team=>team.id)})),
       mines:world.mines.map(item=>[item.id,item.x,item.z,item.rich,item.ore]),
       yields:Object.keys(world.wear).filter(key=>world.wear[key]>=harvestStage).map(key=>[Number(key),remaining(world,key)])
     }
@@ -160,8 +161,9 @@ export class Projection {
       life:team?.life,editable:!!team&&team===socket.own}
     const refresh=focus||Math.floor(world.tick/5)!==Math.floor(this.lastStats.tick/5)
     const stats=refresh?JSON.parse(JSON.stringify(statistics(world,socket))):null
-    socket.send(encodeFrame({epoch:this.epoch,full,roster,focus,previous:this.lastStats,
+    socket.send(encodeFrame({epoch:this.epoch,full,roster,previousRoster:this.lastRoster,focus,previous:this.lastStats,
       stats,...delta,shots,positions:encoded.positions}))
+    if(roster)this.lastRoster=roster
     if(stats)this.lastStats=stats
     this.older=encoded.snap?current:this.previous
     this.previous=current

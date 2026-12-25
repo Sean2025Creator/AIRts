@@ -33,8 +33,8 @@ while(team.buildings.length<8&&loop.tick<500){
 }
 assert.equal(parallel,3)
 assert.deepEqual(team.buildings.map(item=>item.kind),['hq','house','hut','house','hut','hut','house','hut'])
-assert.equal(team.wood,105-3*16-4*9)
-assert.equal(team.stone,16-3*4)
+assert.equal(team.wood,150-3*16-4*9)
+assert.equal(team.stone,20-3*4)
 assert.equal(new Set(team.buildings.map(tile)).size,team.buildings.length)
 const resumed=new World(JSON.parse(JSON.stringify(loop.serialize())))
 resumed.teams[0].program=fixed

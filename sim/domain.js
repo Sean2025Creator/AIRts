@@ -1,6 +1,5 @@
 import {BLUEPRINT,STATS,HARVEST_LIMIT,HARVEST_STAGES as stages,square} from '../common.js'
 import {tile,size,terrain,centers,walk,adjacent,nearby,yieldTable} from '../atlas.js'
-import {friendly} from './nations.js'
 
 export const harvestStage=HARVEST_LIMIT/stages
 export const remaining=(world,key)=>Math.max(0,stages-Math.floor((world.wear[key]??0)/harvestStage))
@@ -89,7 +88,7 @@ export class Domain {
       for(const unit of team.units){
         if(!STATS[unit.kind].damage)continue
         const key=tile(unit)
-        if(this.owner[key]&&friendly(world,team.id,this.owner[key]))continue
+        if(this.owner[key]===team.id)continue
         pressure.set(key,pressure.has(key)&&pressure.get(key)!==team.id?0:team.id)
       }
     }
@@ -115,7 +114,7 @@ export class Domain {
       for(const next of adjacent[key]){
         if(!this.claims[next]&&(!this.owner[next]||this.owner[next]===team.id))team.border.add(next)
         const owner=this.owner[next]
-        if(!owner||this.claims[next]!==owner||this.supplied[next]||world.teams[owner-1].nation!==team.nation)continue
+        if(!owner||this.claims[next]!==owner||this.supplied[next]||owner!==team.id)continue
         this.supplied[next]=1
         queue.push(next)
       }
@@ -148,7 +147,7 @@ export class Domain {
       }
       power(team)
     }
-    world.routes.reset(world.buildings,world.teams)
+    world.routes.reset(world.buildings)
     this.version++
   }
   connected(team,key){return this.claims[key]===team.id&&this.owner[key]===team.id&&!!this.supplied[key]}
@@ -197,7 +196,6 @@ export class Domain {
   }
   legal(team,point){
     const key=tile(point)
-    if(team.exileUntil)return point.kind==='town'&&!this.claims[key]&&!this.owner[key]
     return this.connected(team,key)||(point.kind==='outpost'&&team.border.has(key))
   }
 }

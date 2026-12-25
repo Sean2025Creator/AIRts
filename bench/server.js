@@ -44,9 +44,7 @@ class Client {
     this.influence.update(frame.full?{overlay:frame.land}:{changes:frame.land},this.palette)
     if(frame.roster){
       assert.deepEqual(frame.roster.list,world.teams.map(team=>[team.id,team.name,team.spawn.x,team.spawn.z,team.bot,team.flag,team.eliminated]))
-      assert.deepEqual(frame.roster.nations,world.era.nations.filter(nation=>!nation.fallen).map(({id,name,color})=>({
-        id,name,color,members:world.teams.filter(team=>!team.inactive&&team.nation===id).map(team=>team.id)
-      })))
+      assert.ok(!('nations' in frame.roster))
       assert.deepEqual(frame.roster.mines,world.mines.map(item=>[item.id,item.x,item.z,item.rich,item.ore]))
     }
     if(frame.stats)assert.deepEqual(frame.stats,JSON.parse(JSON.stringify(statistics(world,this))))

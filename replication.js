@@ -2,7 +2,7 @@ import {PositionStream} from './codec.js'
 import {TYPES,BUILDINGS} from './common.js'
 import {size} from './atlas.js'
 
-export const PROTOCOL=3
+export const PROTOCOL=4
 const kinds=[...TYPES,...BUILDINGS]
 const FULL=1,ROSTER=2,FOCUS=4,STATS=8,LAND=16,ENTITIES=32,SHOTS=64
 const encoder=new TextEncoder(),decoder=new TextDecoder('utf-8',{fatal:true})
@@ -98,23 +98,24 @@ class Reader {
   }
 }
 
-export function encodeFrame({epoch,full,roster,focus,previous,stats,land,add,remove,update,shots,positions}){
+export function encodeFrame({epoch,full,roster,previousRoster,focus,previous,stats,land,add,remove,update,shots,positions}){
   const writer=new Writer()
   writer.number(PROTOCOL)
   writer.number(full?FULL:0)
   writer.number(epoch)
   writer.number(positions.byteLength)
-  if(roster){writer.data[1]|=ROSTER;writer.json(roster)}
+  if(roster&&writer.change(previousRoster,roster))writer.data[1]|=ROSTER
   if(focus){writer.data[1]|=FOCUS;writer.json(focus)}
   if(stats&&writer.change(previous,stats))writer.data[1]|=STATS
   if(land.length){
     writer.data[1]|=LAND
     writer.number(land.length/2)
-    let last=0
+    let last=-1
     for(let index=0;index<land.length;index+=2){
       const key=land[index],owner=land[index+1]
-      writer.number(key-last)
-      writer.number(owner<0?-2*owner-1:2*owner)
+      const value=owner<0?-2*owner-1:2*owner
+      writer.number((key-last-1)*64+Math.min(63,value))
+      if(value>=63)writer.number(value)
       last=key
     }
   }
@@ -132,7 +133,12 @@ export function encodeFrame({epoch,full,roster,focus,previous,stats,land,add,rem
       writer.number(flags)
     }
     writer.number(update.length/3)
-    for(const value of update)writer.number(value)
+    for(let index=0;index<update.length;index+=3){
+      const hp=update[index+1],flags=update[index+2]
+      writer.number(update[index])
+      writer.number(hp*2+Number(!!flags))
+      if(flags)writer.number(flags)
+    }
   }
   if(shots.length){
     writer.data[1]|=SHOTS
@@ -159,16 +165,17 @@ export class FrameReader {
     const capacity=positionHeader.getUint16(2,true)
     const stream=full?new PositionStream(capacity):this.stream
     if(!capacity||positionHeader.getUint32(4,true)!==stream.seq+1)throw Error('同步序列不连续')
-    const roster=flags&ROSTER?reader.json():null
+    const roster=flags&ROSTER?reader.change(full?null:this.roster):null
     const focus=flags&FOCUS?reader.json():null
     const stats=flags&STATS?reader.change(full?null:this.stats):null
     if(full&&(!roster||!focus||!stats))throw Error('同步快照不完整')
     const land=[],remove=[],add=[],update=[],shots=[]
     if(flags&LAND){
-      let key=0
+      let key=-1
       for(let count=reader.number();count>0;count--){
-        key+=reader.number()
-        const value=reader.number()
+        const change=reader.number()
+        key+=1+Math.floor(change/64)
+        const value=change%64===63?reader.number():change%64
         if(key>=size)throw Error('地块越界')
         land.push(key,value%2?-(value+1)/2:value/2)
       }
@@ -180,7 +187,10 @@ export class FrameReader {
         if(!kind)throw Error('未知实体')
         add.push([slot,id,owner,kind,reader.number(),reader.number()])
       }
-      for(let count=reader.number();count>0;count--)update.push(reader.slot(capacity),reader.number(),reader.number())
+      for(let count=reader.number();count>0;count--){
+        const slot=reader.slot(capacity),status=reader.number()
+        update.push(slot,Math.floor(status/2),status%2?reader.number():0)
+      }
     }
     if(flags&SHOTS){
       for(let count=reader.number();count>0;count--)shots.push(reader.slot(capacity),reader.slot(capacity))
@@ -190,6 +200,7 @@ export class FrameReader {
     const positions=stream.decode(buffer.slice(reader.offset,bytes.length))
     this.epoch=epoch
     this.stream=stream
+    if(roster)this.roster=roster
     if(stats)this.stats=stats
     return {full,roster,focus,stats,land,capacity:full?capacity:0,remove,add,update,shots,positions,tick:stream.tick}
   }

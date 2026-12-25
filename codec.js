@@ -103,10 +103,11 @@ export class PositionStream {
     }
     let run = 0
     const flush = () => {
-      if (run <= 3) {
+      if (run <= 2) {
         for (let idx = 0; idx < run; idx++) put(4)
         run = 0
-      } else { put(9); put((run - 1) >> 4); put(run - 1); run = 0 }
+      } else if (run <= 18) { put(14); put(run-3); run = 0 }
+      else { put(9); put((run - 1) >> 4); put(run - 1); run = 0 }
     }
     let compact = this.seq >= 0
     if (compact) {
@@ -123,8 +124,12 @@ export class PositionStream {
         flush()
         if (Math.max(Math.abs(errX), Math.abs(errZ)) <= 1) {
           put((errX + 1) * 3 + errZ + 1)
+        } else if (!diffX && !diffZ) {
+          put(13)
         } else if (errX >= -8 && errX < 8 && errZ >= -8 && errZ < 8) {
           put(10); put(errX); put(errZ)
+        } else if (errX >= -32 && errX < 32 && errZ >= -32 && errZ < 32) {
+          put(15); put(errX >> 2); put((errX << 2) | ((errZ >> 4) & 3)); put(errZ)
         } else if (errX >= -128 && errX < 128 && errZ >= -128 && errZ < 128) {
           put(11); put(errX >> 4); put(errX); put(errZ >> 4); put(errZ)
         } else {
@@ -209,7 +214,15 @@ export class PositionStream {
           } else if (token === 12) {
             east = get() * 4096 + get() * 256 + get() * 16 + get()
             south = get() * 4096 + get() * 256 + get() * 16 + get()
-          } else throw Error('未知位置码')
+          } else if (token === 13) {
+            east = this.last[pos]
+            south = this.last[pos+1]
+          } else if (token === 14) run = get() + 2
+          else if (token === 15) {
+            const packed = get() * 256 + get() * 16 + get()
+            east += packed << 20 >> 26
+            south += packed << 26 >> 26
+          }
         }
       }
       if (east < 0 || east > 65535 || south < 0 || south > 65535) throw Error('位置超出区间')

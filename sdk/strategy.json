@@ -2,7 +2,6 @@
   "version": 1,
   "thresholds": {"units": 10, "food": 48},
   "plans": {
-    "rebuild": {"build": ["town"]},
     "resupply": {
       "build": ["lumber", "farm", "outpost", "farm"],
       "expand": ["outpost", "farm", "fish", "lumber", "farm"],
@@ -16,18 +15,16 @@
       "workers": 6
     },
     "raid": {
-      "build": ["lumber", "farm", "lumber", "barracks", "outpost", "quarry", "house", "farm", "range", "mill", "tower", "depot"],
+      "build": ["lumber", "farm", "lumber", "barracks", "outpost", "quarry", "house", "farm", "range", "mill", "tower", "depot", "arsenal"],
       "expand": ["outpost", "lumber", "farm", "house", "farm", "outpost", "town", "farm", "mill", "tower", "lumber", "outpost", "farm", "quarry", "court", "farm", "barracks", "outpost", "farm", "range", "outpost", "fish"],
-      "train": ["worker", "archer", "guard"],
+      "train": ["worker", "siege", "archer", "guard"],
       "workers": 96,
-      "attack": "weakest",
-      "rally": "support",
+      "attack": "nearest",
       "priority": "hq",
-      "send": 16
+      "send": 160
     }
   },
   "rules": [
-    {"when": {"exile": true}, "then": "rebuild"},
     {"when": {"food": false}, "then": "resupply"},
     {"when": {"units": true, "shield": false}, "then": "raid"}
   ],

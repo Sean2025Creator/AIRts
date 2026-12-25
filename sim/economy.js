@@ -1,8 +1,6 @@
-import {refugeSites} from './dynasty.js'
-import {BLUEPRINT,STATS,TITLES,STOCK,LABELS,LIMIT,CYCLE,square} from '../common.js'
+import {BLUEPRINT,STATS,TITLES,STOCK,LABELS,BOUNTIES,LIMIT,CYCLE,square} from '../common.js'
 import {centers,terrain,tile,occupied,walk} from '../atlas.js'
 import {around,remaining} from './domain.js'
-import {coreDelay} from './nations.js'
 
 const affordable=(team,cost)=>Object.keys(cost).every(key=>team[key]>=cost[key])
 function spend(team,cost){
@@ -23,6 +21,16 @@ export function census(team){
   const income=Math.floor(tax*civilians/Math.max(1,beds))
   const storage=36+capacity*4
   return {used,free,capacity,income,wages,storage,upkeep:Math.ceil(team.population/2)}
+}
+export function award(team,kind){
+  const bounty=BOUNTIES[kind]
+  const before=team.coin
+  for(const key of STOCK){
+    if(!bounty[key])continue
+    const limit=key==='food'?census(team).storage:9999
+    team[key]+=Math.max(0,Math.min(bounty[key],limit-team[key]))
+  }
+  team.round.bounty=(team.round.bounty??0)+team.coin-before
 }
 function administration(team){
   const roots=team.buildings.filter(item=>!item.left&&BLUEPRINT[item.kind].root)
@@ -162,12 +170,6 @@ function chooseSite(world,team,plan,projects){
   for(const {kind,count} of nextGoals(plan,counts)){
     const spec=BLUEPRINT[kind]
     if((counts[kind]??0)>=count||!affordable(team,spec.cost))continue
-    if(team.exileUntil){
-      if(kind!=='town')continue
-      const site=refugeSites(world,team)[0]
-      if(site)return {kind,x:site.x,z:site.z}
-      return
-    }
     if((spec.resource||kind==='watermill')&&projects.some(item=>item.kind===kind))continue
     const extendsBorder=plan.cycle&&(kind==='town'||kind==='outpost')
     if(extendsBorder&&projects.some(item=>item.kind==='town'||item.kind==='outpost'))continue
@@ -190,7 +192,7 @@ function chooseSite(world,team,plan,projects){
 function construct(world,team,plan){
   const projects=team.buildings.filter(item=>item.left)
   const crew=team.units.filter(canBuild)
-  const limit=plan.cycle&&!team.exileUntil?Math.min(parallelSites,Math.max(1,crew.length-team.buildings.filter(item=>item.staffed).length)):1
+  const limit=plan.cycle?Math.min(parallelSites,Math.max(1,crew.length-team.buildings.filter(item=>item.staffed).length)):1
   const ready=projects.length<limit&&team.buildings.length<256&&crew.length&&
     (!plan.cycle||world.tick===team.born||(world.tick+team.id)%5===0)
   const build=ready&&(plan.goals?chooseSite(world,team,plan,projects):plan.build)
@@ -233,7 +235,6 @@ function workSite(world,team,site,crew){
   else{
     site.left=Math.max(0,site.left-(builder.kind==='engineer'?2:1))
     if(!site.left){
-      if(site.kind==='town')site.coreAt=world.tick+coreDelay
       world.stats.built++
       world.dirty=true
       world.record(team,TITLES[site.kind]+' 完工')
@@ -304,7 +305,9 @@ function train(world,team,plan){
   }
   for(const item of team.buildings){
     if(!item.queue||!item.connected||team.hunger||team.debt||(item.offline&&world.tick%2))continue
-    if(--item.queue===0){
+    const progress=world.order==='draft'&&item.training!=='worker'?2:1
+    item.queue=Math.max(0,item.queue-progress)
+    if(!item.queue){
       world.recruit(team,item.training,item)
       world.stats.trained++
       team.trained++
@@ -315,7 +318,6 @@ function train(world,team,plan){
 export function economy(world,team,plan){
   for(const unit of team.units)unit.task=0
   construct(world,team,plan)
-  if(team.exileUntil)return
   production(world,team,plan)
   train(world,team,plan)
 }

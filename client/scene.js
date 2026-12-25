@@ -140,9 +140,8 @@ export class Scene {
     for(const player of players){
       const [id,name,,,,flag]=player
       const shade=new Three.Color(player[7])
-      if(player[9])shade.offsetHSL(0,0,player[9]==='bright'?.085:-.085)
       const color=player[7]='#'+shade.getHexString()
-      const label=player[8]?player[8]+' · '+name:name
+      const label=name
       if(this.banners.get(id)?.userData.label===label&&this.colors.get(id)?.equals(shade))continue
       for(const sprites of [this.banners,this.emblems]){
         const old=sprites.get(id)

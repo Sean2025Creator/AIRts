@@ -205,52 +205,30 @@ button.primary{background:#b3402d;color:#fff2ca;border-color:#fcaa78;box-shadow:
 }
 #objectives button{position:fixed;top:0;left:0;padding:3px 7px;font-size:12px;white-space:nowrap;color:#ffe5a6;background:#142823e8;border:1px solid #eac981;border-radius:4px;box-shadow:0 2px 6px #0006}
 #objectives button:after{content:"◆";position:absolute;left:50%;bottom:-16px;transform:translateX(-50%);color:#ffd584;text-shadow:0 1px 3px black}
-#stores{position:fixed;top:91px;left:20px;font-size:13px;color:#ffde99;background:#172924ed}
-@media(max-width:870px){#stores{top:196px;left:10px;font-size:11px;padding:6px}#objectives button{font-size:10px;padding:2px 4px}}
+#dispatch{position:fixed;top:99px;left:20px;display:flex;gap:6px}
+#dispatch:has(#stores:not([hidden]))~#legend{top:145px}
+#dispatch button{font-size:13px;color:#ffde99;background:#172924ed}
+#dispatch #supply.active{color:#fff1c0;background:#743b20;border-color:#ffca76}
+@media(max-width:870px){#dispatch{top:196px;left:10px}#dispatch button{font-size:11px;padding:6px}#dispatch:has(#stores:not([hidden]))~#legend{top:235px}#objectives button{font-size:10px;padding:2px 4px}}
+@media(max-width:650px) and (orientation:portrait){#dispatch{top:196px}#dispatch button{padding:6px 4px}}
 #objectives.compact button{font-size:0;padding:2px 5px}
 #objectives.compact button:before{content:attr(data-short);font-size:12px}
 #objectives.compact button:after{font-size:10px}
-#tools #nations{color:#a9ebd1;background:#234b43}
-#court{color:inherit;width:min(720px,95vw);max-height:90dvh;padding:20px;overflow:auto}
-#court::backdrop{background:#05191bc4;backdrop-filter:blur(3px)}
-#court .row{justify-content:space-between}
-#court h2{font-size:22px}
-#court article{padding:12px 15px;border:var(--edge);border-left:4px solid var(--nation);border-radius:6px;background:#1c3636}
-#court h3{margin:0 0 4px;color:var(--nation);font:700 19px "Songti SC",serif}
-#countries{display:grid;gap:10px;margin:12px 0}
-#court button{padding:5px 10px;font-size:13px}
-#orders,.courtRow{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:8px}
-.courtRow span{margin-right:auto;overflow-wrap:anywhere}
-#court summary{cursor:pointer;color:#dbcead}
-#court details,#annals{font-size:13px;color:#c1d5c9;margin-top:8px}
-#annals{padding-left:1.3em}
-#courtResult{color:#f6cc81;margin-top:6px}
+#bounty{color:#9be7c2;font-size:13px;font-variant-numeric:tabular-nums}
 #rankBody .annal{white-space:normal;text-align:left;color:#c3d7c9;font-weight:400}
 #rankBody summary{cursor:pointer;color:#efce87}
-@media(max-width:600px){#court{padding:13px}#court article{padding:10px}#court button{padding:5px 7px}}
 </style>
 <canvas id="field"></canvas><div id="shade"></div>
 <svg id="seaBoundary" aria-hidden="true"><path id="dashes"/></svg>
 <canvas id="southSea" hidden class="panel" width="480" height="600" aria-label="南海诸岛附图，东沙群岛、西沙群岛、中沙群岛、南沙群岛"></canvas>
 <div id="objectives" aria-label="战略据点"><button hidden></button><button hidden></button></div>
-<button hidden id="stores" title="点击切换西仓和东仓">查看粮仓</button>
+<div id="dispatch"><button hidden id="stores" title="点击切换西仓和东仓">查看粮仓</button><button hidden id="supply"></button></div>
 <header>
 <div class="panel brand"><svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><rect x="2" y="2" width="44" height="44"/><path d="M10 11v11h27V11M24 7v15M12 29q5 3-1 11m10-13q6 4 1 13m10-13q6 4 1 13"/></svg><div><h1>山河争衡</h1><small id="status">正在连接</small></div></div>
 <div class="panel" id="stats"><div><small>存活势力</small><b>—</b></div><div><small>部队与工人</small><b>—</b></div><div><small>建筑</small><b>—</b></div><div><small>累计训练</small><b>—</b></div><div><small>战损</small><b>—</b></div></div>
 <nav class="panel" id="actions"><select id="players" aria-label="定位玩家"><option value="0">全图观战</option></select><button id="battle">交战处</button><button id="join" class="primary">加入战局</button></nav>
 </header>
-<nav id="tools" class="panel"><button id="nations" aria-haspopup="dialog">列国</button><button id="ranks">排行榜</button><button id="all">全图</button><button id="influence" aria-pressed="true" title="实际控制区，斜线表示断供">领土</button><button id="resources" aria-pressed="false">资源</button><button id="more" aria-label="放大">＋</button><button id="less" aria-label="缩小">−</button></nav>
-<dialog class="panel" id="court" aria-labelledby="courtTitle">
-<div class="row"><div><h2 id="courtTitle">列国议事</h2><small id="courtEra"></small></div><button id="courtClose">关闭</button></div>
-<div id="orders"></div><p id="courtResult" role="status"></p>
-<details><summary>议事、起兵与重生规则</summary>
-<p>多人在战时必须保留敌对国家。至少两位真人在战时，真人也必须分属敌对国家。必要时系统会重新分国，保留兵城和策略。</p>
-<p>各自保留兵城。同国互通补给，盟国停战 5 分钟。结盟、合并需两国各自过半数支持，解盟只需本国过半数。新提案替换上次投票。</p>
-<p>解除保护后，拥有 30 格连通领土和完工满 120 秒的城镇中心即可称王或起兵。称王要本人表态并获过半数拥立。独立时至少留一位同伴在原国。叛变或起兵公告 30 秒，转国后效忠 180 秒。</p>
-<p>本国安全据点附近有空地就能重生。重生大本营不提供据点，可另建城镇中心。亡国后可投奔，统一倒计时开始前转国未满 60 秒或倒计时期间加入者不计胜场。</p>
-<p>开启 AI 外交后才会执行策略里的外交计划。保护期内主动进攻会提前解除保护。</p></details>
-<div id="countries"></div><h2>纪元大事记</h2><ul id="annals"></ul>
-</dialog>
+<nav id="tools" class="panel"><button id="ranks">排行榜</button><button id="all">全图</button><button id="influence" aria-pressed="true" title="实际控制区，斜线表示断供">领土</button><button id="resources" aria-pressed="false">资源</button><button id="more" aria-label="放大">＋</button><button id="less" aria-label="缩小">−</button></nav>
 <dialog class="panel" id="career" aria-labelledby="rankTitle">
 <div class="row"><div><h2 id="rankTitle">山河争衡 · 排行榜</h2><small id="eraClock"></small></div><button id="rankClose">关闭</button></div>
 <nav id="rankTabs" aria-label="榜单切换"><button data-view="all" aria-pressed="true">跨局总榜</button><button data-view="current">本局排名</button><button data-view="results">历届纪元</button><button data-view="history">我的历代</button></nav>
@@ -262,9 +240,9 @@ button.primary{background:#b3402d;color:#fff2ca;border-color:#fcaa78;box-shadow:
 <canvas id="minimap" class="panel" width="512" height="376" hidden aria-label="领土小地图" title="点击或拖动定位 · 白框表示视野"></canvas>
 <section id="guide" class="panel"><h2>神州战场</h2>
 <div class="fairPlay" id="guideRule"><strong class="goal">{{STRATEGY_GOAL}}</strong>{{FAIR_PLAY}}</div>
-<small>悬停查看地块信息，点击领土放大。深浅双线标出国界，斜纹表示断供。</small><small>地图始终朝北。滚轮缩放，左键平移，放大后可点击小地图定位。</small><button id="guideCopy" aria-live="polite" aria-describedby="guideRule">复制 AI 提示词</button><small>发给 AI 生成策略文件，加入战局时上传。</small></section>
+<small>悬停查看地块信息，点击领土放大。深浅双线标出势力边界，斜纹表示断供。</small><small>地图始终朝北。滚轮缩放，左键平移，放大后可点击小地图定位。</small><button id="guideCopy" aria-live="polite" aria-describedby="guideRule">复制 AI 提示词</button><small>发给 AI 生成策略文件，加入战局时上传。</small></section>
 <section id="info" class="panel" hidden><div class="row"><h2 id="name"></h2><button id="edit" class="primary" hidden>上传策略</button></div>
-<div id="lifeStatus"></div>
+<div id="lifeStatus"></div><div id="bounty"></div>
 <div class="spawnRow" id="mySpawn" hidden><label for="editSpawn">出生地偏好</label><button id="editSpawn" aria-haspopup="dialog"></button></div>
 <small id="storageWarning" role="status" hidden>浏览器未能保存玩家身份。刷新或关闭本页后将无法恢复当前势力。</small>
 <div id="stock" title="库存与上个五秒周期净产量"></div><small id="domain"></small><small id="people"></small><small id="alert"></small>
@@ -281,7 +259,9 @@ button.primary{background:#b3402d;color:#fff2ca;border-color:#fcaa78;box-shadow:
 <fieldset id="joinForm" aria-labelledby="identityTitle">
 <h2 id="identityTitle">立旗出征</h2>
 <div class="fairPlay" id="joinRule"><strong class="goal">{{STRATEGY_GOAL}}</strong>{{FAIR_PLAY}}已有势力请用原浏览器和原地址重连。</div>
-<p>每局开场不足 15 人时，机器人补至 15 人。中途可继续加入。多人在战时强制分国，起兵保护 45 秒。阵亡后在本国安全据点附近重生，亡国后可在「列国」重新起兵。只剩一国持续 60 秒后换局。连续离线超过 24 小时将退出战局。</p>
+<p>各方独立交战。开局不足 15 人时由机器人补齐，中途可加入。起兵保护 30 秒，失去最后一座已建成的大本营或城镇中心即淘汰，下局自动入场。仅剩一方持续 60 秒后统一。连续离线超过 24 小时将退场。</p>
+<p>{{BOUNTY_RULE}}</p>
+<p>至少两方参战后，从纪元第 30 秒起每分钟发放一次军需。募兵令、神行令和攻城令每组三次随机各出一次，效果持续 35 秒。点击战场上的军需提示查看物资和效果。</p>
 <small id="storageHint" hidden>浏览器限制了本地存储，刷新后可能无法恢复玩家身份。</small>
 <label for="nickname">玩家昵称</label>
 <input id="nickname" required maxlength="12" placeholder="输入 1–12 个字" autocomplete="off">

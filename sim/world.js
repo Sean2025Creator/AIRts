@@ -4,14 +4,13 @@ import {STATS,BLUEPRINT,TYPES,generator,square,STOCK,HARVEST_LIMIT,FLAGS} from '
 import {tile,terrain,nearby,centers,walk,isSpawnTarget} from '../atlas.js'
 import {Grid,Routes} from './terrain.js'
 import {initRecord,checkVictory,rules} from './standings.js'
-import {deploy,resetArmy,advanceLives,newEra,refugeSites,nextInLine,expirePlayers,recover} from './dynasty.js'
-import {restoreNations,fallNations} from './nations.js'
-import {advanceDiplomacy,autoPolicy} from './diplomacy.js'
+import {deploy,resetArmy,advanceLives,newEra,nextInLine,expirePlayers} from './dynasty.js'
 import {validateIdentity} from './players.js'
 import {Domain} from './domain.js'
 import {census,economy,validateSite,regenerate} from './economy.js'
 import {march,combat} from './combat.js'
 import {resetFront,advanceFront} from './front.js'
+import {advanceSupplies} from './supplies.js'
 
 export function record(team,message){
   team.log.unshift({ts:Date.now(),message})
@@ -34,11 +33,26 @@ export class World {
     this.next=save.next??1
     this.teams=save.teams??[]
     this.era=save.era??{number:1,start:0,leader:0}
+    this.era.events??=[]
+    if(this.era.nations){
+      delete this.era.nations
+      delete this.era.since
+      this.era.leader=0
+      this.era.contested=this.teams.filter(team=>team.round?.entered??!team.eliminated).length>=2
+    }
     this.results=save.results??[]
     this.ruins=save.ruins??[]
     this.plans=[]
     for(const team of this.teams){
       initRecord(team)
+      if(team.nation!=null||team.exileUntil!=null){
+        for(const key of ['nation','loyalUntil','bid','vote','support','revive','exileUntil','lastHitBy','autoDiplomacy'])delete team[key]
+        for(const key of ['served','changed','since','defenses'])delete team.round[key]
+        for(const item of team.buildings){
+          delete item.coreAt
+          delete item.camp
+        }
+      }
       if(!isSpawnTarget(team.spawnPreference))team.spawnPreference=null
       const versions=team.versions??[]
       const legacy=versions.filter(version=>version.kind!=='rules')
@@ -66,9 +80,8 @@ export class World {
     this.wear=save.wear??{}
     for(const key in this.wear)this.wear[key]=Math.min(HARVEST_LIMIT,this.wear[key])
     this.harvested=new Set(save.harvested)
-    restoreNations(this)
     expirePlayers(this)
-    fallNations(this)
+    advanceLives(this)
     this.reindex()
     if(this.front.points.length!==2)resetFront(this)
     this.refresh()
@@ -203,10 +216,9 @@ export class World {
     for(const unit of team.units)army[unit.kind]++
     const anchor=team.buildings.find(item=>BLUEPRINT[item.kind].root)??team.units[0]??team.spawn
     const population=census(team)
-    const {sites,frontier}=team.buildings.some(item=>item.left)?{sites:[],frontier:[]}:
-      team.exileUntil?{sites:refugeSites(this,team),frontier:[]}:this.sites(team)
+    const {sites,frontier}=team.buildings.some(item=>item.left)?{sites:[],frontier:[]}:this.sites(team)
     if(view)return {tick:this.tick,id:team.id,spawn:team.spawn,army,units:team.units,buildings:team.buildings,
-      exile:Math.max(0,(team.exileUntil??0)-this.tick),memory:{...team.memory},population,sites,frontier,
+      exile:0,memory:{...team.memory},population,sites,frontier,
       food:team.food,wood:team.wood,stone:team.stone,ore:team.ore,coin:team.coin,
       flow:team.flow,hunger:team.hunger,power:team.power,scout:[{x:anchor.x,z:anchor.z}],...view(team,anchor)}
     return {sites,frontier}
@@ -223,6 +235,7 @@ export class World {
       this.refresh()
     }
     if(this.dirty)this.refresh()
+    advanceSupplies(this)
     advanceFront(this)
     const plans=this.plans
     let view
@@ -238,7 +251,6 @@ export class World {
       const team=this.teams[(index+this.tick)%this.teams.length]
       if(team.eliminated||!team.program)continue
       const plan=plans[team.id]??{}
-      if(plan.diplomacy)autoPolicy(this,team,plan.diplomacy)
       economy(this,team,plan)
       march(this,team,plan)
     }
@@ -250,9 +262,6 @@ export class World {
     advanceLives(this)
     if(casualties||this.revision!==revision||this.ruins.length!==ruins)this.reindex()
     if(this.dirty||this.tick%5===0)this.refresh()
-    advanceDiplomacy(this)
-    if(this.dirty)this.refresh()
-    recover(this,this.revision!==revision)
     if(checkVictory(this))newEra(this)
     else if(this.tick%50===0)nextInLine(this)
   }

@@ -6,7 +6,6 @@ import {eraClock} from '../client/ranks.js'
 import {statistics} from '../sim/network.js'
 import {publish,program as compile} from '../sim/program.js'
 import {combat,march} from '../sim/combat.js'
-import {economy} from '../sim/economy.js'
 import {tile,walk,centers,spawnRadius} from '../atlas.js'
 import {square} from '../common.js'
 import {randomHome} from '../sim/terrain.js'
@@ -31,26 +30,14 @@ assert.equal(victim.hp,health)
 march(world,first,{attack:second.id,send:1})
 assert.equal(first.shieldUntil,0)
 Object.assign(guard,second.spawn)
-first.buildings=[]
-first.stone=80
-world.refresh()
+const hq=first.buildings[0]
+first.buildings.push({...hq,id:world.next++,kind:'town'})
+hq.kind='farm'
 advanceLives(world)
-assert.equal(first.exileUntil,rules.exile)
-const site=world.observation(first).sites[0]
-assert.ok(site)
-const plan={build:{kind:'town',x:site.x,z:site.z}}
-for(let count=0;count<95&&first.exileUntil;count++){
-  economy(world,first,plan)
-  world.tick++
-  advanceLives(world)
-}
-assert.equal(first.exileUntil,0)
-assert.equal(first.buildings[0].kind,'town')
+assert.equal(first.eliminated,false)
 assert.equal(first.life,1)
 first.kills=8
-first.buildings[0].kind='farm'
-advanceLives(world)
-world.tick=first.exileUntil
+first.buildings[1].left=1
 advanceLives(world)
 world.reindex()
 world.refresh()
@@ -97,12 +84,12 @@ assert.ok(!JSON.stringify(board).includes(program.code))
 assert.equal(standings(world).history.length,0)
 assert.equal(checkVictory(world),false)
 assert.deepEqual(standings(reload(world)).overall,standings(world).overall)
-const firstWinner=world.era.nations[second.nation-1].name
+const firstWinner=second.name
 assert.equal(eraClock(statistics(world,{})),'第 1 纪元 · '+firstWinner+'统一 01:00')
 const pending=reload(world)
 pending.tick+=5
 const late=pending.join({name:'增援',flag:'苍狼'})
-assert.notEqual(late.nation,pending.teams[1].nation)
+assert.ok(!late.eliminated)
 assert.equal(pending.era.leader,0)
 pending.tick+=rules.hold-6
 assert.equal(checkVictory(pending),false)
@@ -116,7 +103,7 @@ assert.equal(checkVictory(world),true)
 assert.equal(world.results[0].winner,firstWinner)
 assert.equal(world.results[0].reason,'一统天下')
 newEra(world)
-assert.equal(eraClock(statistics(world,{})),'第 2 纪元 · 2 国 00:00')
+assert.equal(eraClock(statistics(world,{})),'第 2 纪元 · 2 方 00:00')
 assert.ok(!first.eliminated)
 assert.equal(first.life,2)
 assert.equal(first.units.length,2)
@@ -144,7 +131,7 @@ second.buildings=[]
 advanceLives(world)
 assert.equal(checkVictory(world),false)
 world.tick+=rules.hold
-const secondWinner=world.era.nations[first.nation-1].name
+const secondWinner=first.name
 assert.equal(checkVictory(world),true)
 newEra(world)
 assert.equal(first.career.wins,1)
@@ -167,7 +154,7 @@ assert.equal(restored.teams[0].career.games,2)
 assert.equal(restored.teams[0].career.kills,11)
 assert.equal(standings(restored).overall[0].games,3)
 assert.equal(restored.teams[0].history.length,2)
-for(const [linked,peak,kills,winner] of [[51,60,0,2],[50,61,0,2],[50,60,6,2],[50,60,5,1]]){
+for(const [linked,peak,kills,winner] of [[51,60,5,2],[50,61,5,2],[51,60,0,1],[50,60,6,2],[50,60,5,1]]){
   const duel=reload(restored)
   const [left,right]=duel.teams
   Object.assign(left,{linked:50,kills:5})
@@ -191,7 +178,7 @@ assert.equal(migrated.teams[0].key,key)
 assert.equal(standings(migrated).overall.find(entry=>entry.id===1).allKills,18)
 assert.equal(migrated.teams[0].peak,migrated.teams[0].linked)
 assert.ok(walk[tile(migrated.teams[0].spawn)])
-console.log('流亡复国、统一倒计时、换局、无时限战局和旧档迁移通过')
+console.log('单局淘汰、统一倒计时、换局、无时限战局和旧档迁移通过')
 
 const session=new World({seed:717})
 const player=session.join({name:'玩家',flag:'青龙'})

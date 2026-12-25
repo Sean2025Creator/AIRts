@@ -5,6 +5,15 @@ export const HARVEST_STAGES=4
 export const HARVEST_LIMIT=HARVEST_MINUTES*60000/(STEP*CYCLE)
 export const LIMIT=240
 export const MARCH_MULTIPLIER=3
+export const BOUNTIES={
+  kill:{coin:40,wood:20,ore:8,points:5,siege:1.5,duration:200,heal:20,radius:16},
+  conquest:{coin:400,wood:200,ore:80,food:200,stone:80,points:150}
+}
+export const SUPPLIES={
+  draft:{name:'募兵令',wood:36,coin:65,ore:12,bonus:'军队训练双倍，攻城伤害 +50%'},
+  march:{name:'神行令',wood:18,coin:35,ore:12,bonus:'远行速度 +75%，攻城伤害 +50%'},
+  siege:{name:'攻城令',wood:18,coin:35,ore:12,bonus:'部队对建筑伤害三倍'}
+}
 export const STRATEGY_MAX_BYTES=16*1024
 export const GROUP_MODES=['move','hold','attack','raid','repair','capture']
 export const STOCK=['food','wood','stone','ore','coin']

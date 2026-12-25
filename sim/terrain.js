@@ -9,7 +9,7 @@ const sites=centers.filter((point,index)=>{
   return tiles.length>=32&&tiles.filter(key=>terrain[key]==='forest').length>=4&&
     tiles.filter(key=>['plain','fertile'].includes(terrain[key])).length>=10&&tiles.filter(key=>terrain[key]==='hill').length>=3
 })
-export function randomHome(world,preference,anchors=[],reviving=false){
+export function randomHome(world,preference){
   const target=centers[preference]
   const pending=target?[]:world.teams.filter(team=>team.waiting!=null&&team.spawnPreference!=null)
     .map(team=>centers[team.spawnPreference])
@@ -26,12 +26,6 @@ export function randomHome(world,preference,anchors=[],reviving=false){
       const distance=square(home,target)
       score=distance<=spawnRadius**2?world.random():distance
     }else score=pending.some(point=>square(home,point)<(homeSpacing+spawnRadius)**2)?1e7:0
-    if(anchors.length){
-      let distance=Infinity
-      for(const anchor of anchors)distance=Math.min(distance,square(home,anchor))
-      if(reviving&&distance>180**2)continue
-      if(!target)score+=distance
-    }
     if(score>=bestScore)continue
     if(owner[tile(home)]||claims[tile(home)]||minerals.has(tile(home)))continue
     if(active.some(team=>square(home,team.spawn)<homeSpacing**2))continue
@@ -55,25 +49,20 @@ export class Routes {
   cache=new Map()
   blocks=new Map()
   gateOwners=new Set()
-  reset(buildings,teams=[]){
+  reset(buildings){
     const walls=buildings.filter(item=>!item.left&&BLUEPRINT[item.kind].barrier)
     const gates=walls.filter(item=>item.kind==='gate')
-    const signature=walls.map(item=>item.kind==='gate'?item.id+'@'+item.owner:item.id).join(',')+
-      (gates.length?'|'+teams.map(team=>team.nation).join(','):'')
+    const signature=walls.map(item=>item.kind==='gate'?item.id+'@'+item.owner:item.id).join(',')
     if(signature===this.signature)return
     this.signature=signature
     this.blocks=new Map(walls.map(item=>[tile(item),item]))
     this.gateOwners=new Set(gates.map(item=>item.owner))
-    this.nations=teams.map(team=>team.nation)
-    const countries=new Set(gates.map(item=>this.nations[item.owner-1]).filter(Boolean))
-    for(const team of teams)if(countries.has(team.nation))this.gateOwners.add(team.id)
     this.cache.clear()
   }
   blocked(index,owner){
     const wall=this.blocks.get(index)
     if(!walk[index]||!wall)return !walk[index]
-    const nation=this.nations[owner-1]
-    return wall.kind!=='gate'||wall.owner!==owner&&!(nation&&nation===this.nations[wall.owner-1])
+    return wall.kind!=='gate'||wall.owner!==owner
   }
   canStep(first,last,owner){
     if(first===last)return true
@@ -109,8 +98,8 @@ export class Routes {
     if(route.head===route.tail)route.queue=null
     return next
   }
-  move(unit,goal,speed){
-    if(unit.kind!=='worker'&&square(unit,goal)>32**2)speed*=MARCH_MULTIPLIER
+  move(unit,goal,speed,marchBoost=1){
+    if(unit.kind!=='worker'&&square(unit,goal)>32**2)speed*=MARCH_MULTIPLIER*marchBoost
     const origin=tile(unit),target=tile(goal)
     let destination=goal
     if(origin!==target){

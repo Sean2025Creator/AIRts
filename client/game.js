@@ -2,10 +2,9 @@ import {Scene} from './scene.js'
 import {Minimap} from './minimap.js'
 import {bindStudio,readStrategy} from './studio.js'
 import {bindSpawn} from './spawn.js'
-import {bindCourt} from './court.js'
 import {bindRanks,eraClock} from './ranks.js'
 import {FrameReader,PROTOCOL} from '../replication.js'
-import {TITLES,STATS,BLUEPRINT,BUILDINGS,FLAGS,flagColor,TYPES,STOCK,LABELS} from '../common.js'
+import {TITLES,STATS,BLUEPRINT,BUILDINGS,FLAGS,colorFor,BOUNTIES,TYPES,STOCK,LABELS,SUPPLIES,STEP} from '../common.js'
 import {terrain,colors,names,tile} from '../atlas.js'
 
 const ui=id=>document.getElementById(id)
@@ -15,7 +14,7 @@ const address=LIVE_URL||((location.protocol==='https:'?'wss://':'ws://')+locatio
 const clientVersion=document.documentElement.dataset.clientVersion
 const key=LIVE_URL?'realms.rts.1.'+address:'realms.rts.1'
 let scene,minimap,socket,own,focus,stats,studio,ranks,players=[],selectedId=null,hover=null
-let court,openingStrategy,spawnPicker,playerKey=null
+let openingStrategy,spawnPicker,playerKey=null
 try{playerKey=localStorage.getItem(key)}
 catch{ui('storageHint').hidden=false}
 const encoder=new TextEncoder()
@@ -23,6 +22,18 @@ let sent=0,traffic=0
 let frames=0,bytes=0,since=performance.now(),timer
 const mark=(element,text)=>{if(element.textContent!==String(text))element.textContent=text}
 const objectives=Array.from(ui('objectives').children)
+function displaySupply({supply,tick}){
+  const button=ui('supply')
+  button.hidden=!supply
+  if(!supply)return
+  const {name,wood,coin,ore,bonus}=SUPPLIES[supply.kind]
+  const active=tick>=supply.start
+  const seconds=Math.ceil(((active?supply.end:supply.start)-tick)*STEP/1000)
+  button.classList.toggle('active',active)
+  mark(button,active?name+' · 剩 '+seconds+' 秒':name+' · '+seconds+' 秒后')
+  button.title=name+' · '+wood+' 木、'+coin+' 钱、'+ore+' 铁 · '+bonus+'，持续 '+(supply.end-supply.start)*STEP/1000+' 秒'
+  button.onclick=()=>notice(button.title)
+}
 function displayFront(front){
   scene.front=front
   for(const [index,button] of objectives.entries()){
@@ -89,6 +100,7 @@ function info(message){
   ui('status').classList.toggle('ending',!!message.leader)
   scene.campFocus=message.focus
   displayFront(message.front)
+  displaySupply(message)
   const values=[message.players,message.count,message.buildings,message.totals.trained,message.totals.kills]
   scoreboard.forEach((element,index)=>mark(element,values[index].toLocaleString()))
   ui('battle').disabled=!message.battle
@@ -114,15 +126,16 @@ function info(message){
   mark(ui('construction'),'建筑与生产 · 已建 '+completed+' 座'+(sites?' · 在建 '+sites+' 座':''))
   mark(ui('buildings'),summarize(BUILDINGS,team.structures))
   const queues=team.projects.map(([kind,left,queue])=>TITLES[kind]+(left?'施工':'训练')+' '+((left||queue)/10).toFixed(1)+'s')
-  mark(ui('production'),team.eliminated?'本局击杀 '+team.kills:queues.join(' · ')||'采铁 '+team.mined+' · 击杀 '+team.kills+' · 已训练 '+team.trained)
+  mark(ui('production'),team.eliminated?'':queues.join(' · ')||'采铁 '+team.mined+' · 已训练 '+team.trained)
   const seconds=until=>Math.max(0,Math.ceil((until-message.tick)/10))
-  let state=team.life?'第 '+team.life+' 代':'尚未入场'
+  const siege=!team.eliminated&&team.siegeUntil>message.tick?' · 攻城 +'+BOUNTIES.kill.siege*100+'% '+seconds(team.siegeUntil)+' 秒':''
+  mark(ui('bounty'),'击杀 '+team.kills+' · 淘汰 '+team.conquests+' 方 · 赏金 +'+team.bounty.toLocaleString()+siege)
+  let state=team.life?'第 '+team.life+' 次出战':'尚未入场'
   if(team.eliminated){
     if(team.waiting!=null)state='候补中，等待安全的出生地'
-    else state+=team.revive?' · 等待本国安全重生点':' · 故国已亡，打开「列国」投奔'
-  }else if(team.exile)state+=' · 流亡剩余 '+seconds(team.exile)+' 秒，需在中立地建成城镇中心'
-  else if(team.shield>message.tick)state+=' · 保护剩余 '+seconds(team.shield)+' 秒，出击后解除'
-  mark(ui('lifeStatus'),(team.nation?team.nation+'国 · ':'')+state)
+    else state='本局已淘汰 · 下局自动入场'
+  }else if(team.shield>message.tick)state+=' · 保护剩余 '+seconds(team.shield)+' 秒，出击后解除'
+  mark(ui('lifeStatus'),state)
   if(team.id!==own)return
   mark(ui('execution'),team.eliminated?'策略已停止':!team.kind?'等待上传策略 · 工人已就绪':'JSON 规则'+' · v'+team.version+' · 已执行 '+team.runs.toLocaleString()+' 轮'+(team.failures?' · 连续异常 '+team.failures+' 次':''))
   ui('log').replaceChildren(...team.log.slice(0,3).map(event=>{
@@ -134,28 +147,17 @@ function info(message){
   spawnPicker.update(team)
 }
 function receive(message){
-  if(message.type==='court')return court(message)
   if(message.type==='standings')return ranks.receive(message)
   if(message.type==='players'){
     players=[]
     ui('players').replaceChildren(new Option('全图观战','0'))
-    const banners=new Map()
-    for(const nation of message.nations){
-      nation.members.forEach((id,index)=>{
-        const tint=index%3===0?'':index%3===1?'bright':'dark'
-        banners.set(id,{...nation,tint})
-      })
-    }
-    for(const player of message.list){
-      const nation=banners.get(player[0])
-      player[7]=nation?.color??flagColor(player[5])
-      player[8]=nation?.name
-      player[9]=nation?.tint
+    const list=message.list.map(player=>[...player,colorFor(player[0])])
+    for(const player of list){
       players[player[0]]=player
-      ui('players').add(new Option((player[6]?'未在战 · ':'')+(nation?nation.name+' · ':'')+player[1]+' · '+player[5],player[0]))
+      ui('players').add(new Option((player[6]?'未在战 · ':'')+player[1]+' · '+player[5],player[0]))
     }
     ui('players').value=focus?.id??0
-    scene.setFactions(message.list)
+    scene.setFactions(list)
     const {owners}=scene.influence
     for(let key=0;key<owners.length;key++)if(owners[key])scene.influence.apply(key,owners[key],scene.colors)
     scene.mines=message.mines.map(([id,x,z,rich,ore])=>({id,x,z,rich,ore,kind:'ore'}))
@@ -291,7 +293,6 @@ function connect(){
   }
 }
 function bind(){
-  court=bindCourt(ui,send)
   ranks=bindRanks(ui,send)
   studio=bindStudio(ui,send,notice)
   spawnPicker=bindSpawn(ui,send,notice)

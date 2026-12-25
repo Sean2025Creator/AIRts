@@ -38,6 +38,7 @@ for(const team of world.teams){
 world.observation=()=>assert.fail('玩家决策不应生成战场观察对象')
 {
   const sockets=[spectator()]
+  let decisions=0
   for(let tick=0;tick<=650;tick++){
     if(tick===7||tick===102)sockets.push(spectator())
     if(tick===163)sockets[1].projection.reset()
@@ -46,10 +47,11 @@ world.observation=()=>assert.fail('玩家决策不应生成战场观察对象')
       sockets[2].refresh=true
     }
     for(const socket of sockets)socket.projection.frame(world,socket)
+    decisions+=world.teams.filter(team=>!team.eliminated&&team.program).length
     world.step(strategies)
     assert.ok(world.teams.every(team=>!team.failures))
   }
-  assert.equal(strategies.metrics.completed,world.teams.reduce((total,team)=>total+team.runs,0))
+  assert.equal(strategies.metrics.completed,decisions)
   assert.ok(strategies.metrics.completed>10000)
   assert.ok(world.stats.built>0)
   assert.ok(world.stats.trained>0)
