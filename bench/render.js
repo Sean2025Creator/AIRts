@@ -7,10 +7,12 @@ import {Legions,ranks,strength} from '../client/render/legions.js'
 import {rivers,keyOf} from '../land.js'
 import {terrain} from '../atlas.js'
 import {castle,foliage,equip,outcrop} from '../client/render/models.js'
-import {sculpt,riverSurface,Landscape,sandDistanceMap} from '../client/render/landscape.js'
+import {sculpt,riverSurface,Landscape,sandDistanceMap,sandSlopes,sandLevel} from '../client/render/landscape.js'
 import {BattleEffects} from '../client/render/effects.js'
 import {EraTime} from '../client/render/sky.js'
 import {smoothTerrain} from '../client/render/ground.js'
+import {Landscape as Terrain} from '../client/terrain.js'
+import {Influence} from '../client/influence.js'
 import {trackBuilding,buildProgress} from '../client/render/construction.js'
 
 const daylight=new EraTime()
@@ -134,6 +136,43 @@ assert.ok(shorePixels[sampleShore+1]>0&&shorePixels[sampleShore+1]<shorePixels[s
 assert.equal(shorePixels[sampleShore+2],shorePixels[sampleShore-2*shoreline.image.width])
 assert.equal(shorePixels[sampleShore+17],255)
 shoreline.dispose()
+
+const riverMap=new Terrain()
+await riverMap.build(new Scene(),new Influence(),()=>{})
+const slopes=sandSlopes(riverMap)
+const sandVertices=slopes.attributes.position
+assert.ok(sandVertices.array.every(Number.isFinite))
+assert.ok(slopes.index.array.every(index=>index<sandVertices.count))
+const coastVertices=new Map()
+const gridIndex=(positions,index)=>Math.round(positions.getX(index)/2)+Math.round(positions.getZ(index)/2)*513
+for(let vertex=0;vertex<sandVertices.count;vertex++){
+  const index=gridIndex(sandVertices,vertex)
+  if(riverMap.coast[index])coastVertices.set(index,vertex)
+}
+assert.equal(coastVertices.size,riverMap.coast.reduce((sum,coast)=>sum+coast,0))
+slopes.computeBoundingBox()
+assert.ok(slopes.boundingBox.min.y<sandLevel-2.3)
+let submerged=0
+for(const {geometry} of riverMap.chunks){
+  const {position,shoreRange}=geometry.attributes
+  assert.ok(shoreRange,'地形不应包含旧版海岸侧墙')
+  for(let vertex=0;vertex<position.count;vertex++){
+    const index=gridIndex(position,vertex)
+    if(riverMap.coast[index]){
+      const slot=coastVertices.get(index)
+      assert.equal(position.getX(vertex),sandVertices.getX(slot))
+      assert.equal(position.getY(vertex),sandVertices.getY(slot))
+      assert.equal(position.getZ(vertex),sandVertices.getZ(slot))
+    }
+    if(shoreRange.getX(vertex)>2)continue
+    const {beds,levels}=riverMap.channel
+    if(beds[index]>=levels[index])continue
+    assert.equal(position.getY(vertex),beds[index],'河床网格必须位于水面下')
+    assert.ok(riverMap.heights[index]>=levels[index],'过河时单位应在水面或桥面上')
+    submerged++
+  }
+}
+assert.ok(submerged>0)
 
 const flatMap={...land,channel,land:new Uint8Array(size).fill(1)}
 const {river,sites}=riverSurface(flatMap)

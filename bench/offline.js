@@ -20,6 +20,16 @@ function send(type,payload={}){
   return Object.fromEntries(messages.map(message=>[message.type,message]))
 }
 
+const {frame:loading}=send('init',{warmup:true})
+send('ready')
+await new Promise(resolve=>setTimeout(resolve,250))
+assert.equal(messages.length,0)
+assert.equal(JSON.parse(send('save').save.data).world.tick,loading.tick)
+send('start')
+await new Promise(resolve=>setTimeout(resolve,150))
+assert.ok(messages.some(message=>message.type==='frame'&&message.tick>loading.tick))
+send('pause')
+
 const {frame:initial}=send('init')
 assert.equal(initial.roster.list.length,15)
 assert.equal(initial.roster.list.filter(row=>row[4]).length,14)
@@ -36,7 +46,8 @@ assert.equal(send('select',{id:1}).frame.focus.editable,true)
 assert.equal(send('standings').standings.current.length,15)
 const state=JSON.parse(send('save').save.data)
 state.world.teams[0].lastSeenAt=0
-const restored=send('init',{data:JSON.stringify(state)}).frame
+const restored=send('init',{data:JSON.stringify(state),warmup:true}).frame
+send('start')
 assert.equal(restored.paused,true)
 assert.equal(restored.stats.focus.version,3)
 assert.equal(restored.stats.players,15)

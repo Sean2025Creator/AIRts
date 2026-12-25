@@ -271,6 +271,9 @@ vec3 sandBank(vec2 point){
 }
 uniform float clock;
 varying vec3 sandWorld;
+#ifdef SAND_SLOPE
+varying float slopeLight;
+#endif
 vec3 indentation(vec2 at){
   vec3 response=vec3(0.);
   for(int index=0;index<8;index++){
@@ -296,7 +299,13 @@ export const sandboxVertex=`
 ${sandDeformation}
 void main(){
   sandWorld=(modelMatrix*vec4(position,1.)).xyz;
-  sandWorld.y+=sandBank(sandWorld.xz).x+max(-2.3,indentation(sandWorld.xz).x*1.65);
+  float push=max(-2.3,indentation(sandWorld.xz).x*1.65);
+  #ifdef SAND_SLOPE
+    slopeLight=.78+dot(normal,vec3(-.14,.21,-.11));
+    sandWorld.y+=push*(1.-smoothstep(-3.,-1.,sandWorld.y));
+  #else
+    sandWorld.y+=sandBank(sandWorld.xz).x+push;
+  #endif
   gl_Position=projectionMatrix*viewMatrix*vec4(sandWorld,1.);
 }`
 
@@ -328,6 +337,9 @@ void main(){
   sand=mix(sand,vec3(1.,.832,.532),veil*.31);
   vec3 bank=sandBank(point);
   sand*=1.+bank.y+.10*grain*bank.z;
+  #ifdef SAND_SLOPE
+    sand*=mix(1.,slopeLight,smoothstep(-.6,2.,sandWorld.y));
+  #endif
   vec3 touch=indentation(point);
   sand*=1.+clamp(touch.y,-.58,.38);
   sand=mix(sand,vec3(1.,.827,.524),min(.54,touch.z*(.12+.39*streak)));

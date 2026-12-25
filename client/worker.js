@@ -26,7 +26,7 @@ function loadWorld(data){
 }
 
 let world,previous,revision,selected=1,paused=false,timer,deadline
-let pending=false,missed=false
+let pending=false,missed=false,warming=false
 
 function save(){
   postMessage({type:'save',data:JSON.stringify({format:4,paused,world:world.serialize()})})
@@ -65,7 +65,7 @@ function frame(force=false){
 
 function schedule(){
   clearTimeout(timer)
-  if(paused)return
+  if(paused||warming)return
   deadline=Math.max(performance.now(),deadline+STEP)
   timer=setTimeout(()=>{
     const era=world.era.number
@@ -112,6 +112,7 @@ function strategy(message){
 self.onmessage=({data:message})=>{
   const {type}=message
   if(type==='init'){
+    warming=!!message.warmup
     try{
       const state=message.data&&JSON.parse(message.data)
       if(state&&(state.format!==4||state.world?.teams?.length!==15||state.world.teams[0].bot))throw Error('存档版本不匹配')
@@ -123,7 +124,11 @@ self.onmessage=({data:message})=>{
     return
   }
   if(!world)return
-  if(type==='ready'){
+  if(type==='start'&&warming){
+    warming=false
+    deadline=performance.now()
+    schedule()
+  }else if(type==='ready'){
     pending=false
     if(missed)frame()
   }else if(type==='save')save()

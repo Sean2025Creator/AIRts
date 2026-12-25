@@ -20,6 +20,7 @@ const key=LIVE_URL?'realms.rts.1.'+address:'realms.rts.1'
 let scene,minimap,socket,own,focus,stats,studio,ranks,players=[],selectedId=null,hover=null
 let openingStrategy,spawnPicker,playerKey=null
 let offlineSend,intro
+let firstSnapshot
 if(!OFFLINE)try{playerKey=localStorage.getItem(key)}
 catch{ui('storageHint').hidden=false}
 const encoder=new TextEncoder()
@@ -237,8 +238,8 @@ function applyFrame(frame){
     scene.daylight.sky.time.advance(frame.stats,performance.now(),frame.paused)
     info(frame.stats)
   }
-  if(intro&&frame.full){intro();intro=null}
   ui('join').disabled=false
+  if(frame.full)firstSnapshot?.()
 }
 
 function requireUpdate(){
@@ -294,6 +295,7 @@ function connect(){
   connection.onclose=event=>{
     clearTimeout(watchdog)
     if(socket!==connection)return
+    firstSnapshot?.()
     if(ui('joinForm').disabled)joinStatus('连接中断，请在重连后重试')
     clearWorld()
     if(event.code===4001)return requireUpdate()
@@ -452,6 +454,7 @@ function bind(){
     drag=null
   }
   addEventListener('keydown',event=>{
+    if(ui('game').inert)return
     if(ui('copyHelp').open||ui('identity').open||ui('spawnPicker').open||ui('career').open||ui('update').open)return
     if(event.key==='Escape')ui('studio').hidden=true
     if(!ui('studio').hidden||event.target.matches('button,input,select,textarea'))return
@@ -464,6 +467,7 @@ function draw(now){
   scene.render(now,selected)
   minimap.draw()
   placeObjectives()
+  if(intro&&stats){intro();intro=null}
   const item=hover??selected
   ui('inspect').hidden=!item
   if(item){
@@ -504,13 +508,40 @@ function draw(now){
   requestAnimationFrame(draw)
 }
 
-try{
-  scene=new Scene(canvas,Daylight)
+function progress(percent,stage){
+  mark(ui('startupStage'),stage)
+  mark(ui('startupPercent'),percent+'%')
+  ui('startupProgress').value=percent
+  return new Promise(resolve=>requestAnimationFrame(()=>setTimeout(resolve,0)))
+}
+
+async function start(){
+  intro=prepareIntro(ui('startupLogo'))
+  await progress(1,'初始化画面')
+  scene=new Scene(canvas)
+  await scene.prepare(Daylight,progress)
   minimap=new Minimap(ui('minimap'),scene)
   bind()
-  if(OFFLINE){
-    if(!matchMedia('(prefers-reduced-motion: reduce)').matches)intro=prepareIntro()
-    offlineSend=startOffline(applyFrame,receive,notice)
-  }else connect()
+  await progress(34,OFFLINE?'读取离线战局':'连接战场')
+  await new Promise((resolve,reject)=>{
+    firstSnapshot=resolve
+    if(OFFLINE)offlineSend=startOffline(applyFrame,receive,(message,hold)=>{
+      if(firstSnapshot)reject(Error(message))
+      else notice(message,hold)
+    })
+    else connect()
+  })
+  firstSnapshot=null
+  await scene.daylight.preheat(scene,progress)
+  await progress(100,'战场就绪')
+  ui('startup').hidden=true
+  ui('game').inert=false
+  if(OFFLINE)offlineSend('start')
+  since=performance.now()
   requestAnimationFrame(draw)
-}catch(error){notice('无法启动 · '+error.message,true);console.error(error)}
+}
+start().catch(error=>{
+  mark(ui('startupStage'),'无法启动 · '+error.message)
+  ui('startupPercent').hidden=ui('startupProgress').hidden=true
+  console.error(error)
+})

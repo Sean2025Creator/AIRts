@@ -66,7 +66,7 @@ export function startOffline(applyFrame,receive,notice){
       }
     }else if(data.type==='save')save(data.data)
     else if(data.type==='badSave'){
-      if(confirm('无法读取存档，是否重置并开始新战局？取消可保留原存档。'))send('init')
+      if(confirm('无法读取存档，是否重置并开始新战局？取消可保留原存档。'))send('init',{warmup:true})
       else fail('保留了原存档')
     }else receive(data)
   }
@@ -84,7 +84,7 @@ export function startOffline(applyFrame,receive,notice){
       data=await load(database)
     }catch{unavailable()}
     loaded=true
-    send('init',{data})
+    send('init',{data,warmup:true})
   }
   init()
   return send

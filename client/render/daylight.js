@@ -1,7 +1,7 @@
 import {
   Mesh, PerspectiveCamera, OrthographicCamera, Scene, Matrix4, Plane, Vector2, Vector3, Vector4,
   PlaneGeometry, DepthTexture, WebGLRenderTarget, ShaderMaterial, UnsignedByteType, HalfFloatType,
-  UnsignedIntType, MathUtils, TextureLoader, RepeatWrapping, SRGBColorSpace
+  UnsignedIntType, MathUtils, TextureLoader, LoadingManager, RepeatWrapping, SRGBColorSpace
 } from 'three'
 import {surfaceVertex,surfaceFragment,screenVertex,glowFragment,blurFragment,finishFragment,surfaceDetail,occlusionFragment,sandboxVertex,sandboxFragment} from './shaders.js'
 import {Sky} from './sky.js'
@@ -13,13 +13,6 @@ import meadowData from './meadow.webp'
 import earthData from './earth.webp'
 import slateData from './slate.webp'
 import sandData from './sand.webp'
-
-function reliefMap(data){
-  const texture=new TextureLoader().load(data)
-  texture.wrapS=texture.wrapT=RepeatWrapping
-  texture.anisotropy=4
-  return {value:texture}
-}
 
 const modes=['smooth','high','ultra']
 const pixels=[1100000,2900000,6000000]
@@ -37,9 +30,19 @@ function fullscreen(fragmentShader,uniforms){
 export class Daylight {
   constructor(view){
     const {renderer,land,landscape,motion}=view
+    const manager=new LoadingManager()
+    this.texturesReady=new Promise(resolve=>{manager.onLoad=resolve})
+    const loader=new TextureLoader(manager)
+    const textureMap=(data,paper=false)=>{
+      const texture=loader.load(data)
+      texture.wrapS=texture.wrapT=RepeatWrapping
+      if(paper)texture.colorSpace=SRGBColorSpace
+      else texture.anisotropy=4
+      return {value:texture}
+    }
     this.sky=new Sky(view)
     this.terrainMaps={
-      meadowMap:reliefMap(meadowData),earthMap:reliefMap(earthData),slateMap:reliefMap(slateData),
+      meadowMap:textureMap(meadowData),earthMap:textureMap(earthData),slateMap:textureMap(slateData),
       terrainQuality:{value:1}
     }
     surfaceDetail(land.chunks[0].material,true,this.sky.uniforms.night,this.terrainMaps)
@@ -70,19 +73,9 @@ export class Daylight {
       seaLevel:{value:0},mirrorWeight:{value:0},detail:{value:1},glowGain:{value:0},
       shading:{value:1},ripples:{value:this.ripples},inkImage:{value:view.effects.clouds.buffer.texture},
       sandDistance:{value:landscape.sandDistance},fluidGain:{value:0},
-      sandMap:reliefMap(sandData),sandPokes:{value:landscape.sandPokes},inkGain:{value:0},shake:{value:new Vector2()},paperMap:{value:null},mapPaperMap:{value:null}
+      sandMap:textureMap(sandData),sandPokes:{value:landscape.sandPokes},inkGain:{value:0},shake:{value:new Vector2()},
+      paperMap:textureMap(paperData,true),mapPaperMap:textureMap(mapPaperData,true)
     }
-    const loadPaper=(data)=>new TextureLoader().load(data,texture=>{
-      texture.wrapS=texture.wrapT=RepeatWrapping
-      texture.colorSpace=SRGBColorSpace
-      texture.needsUpdate=true
-    })
-    const paperMap=loadPaper(paperData)
-    const mapPaperMap=loadPaper(mapPaperData)
-    paperMap.wrapS=paperMap.wrapT=RepeatWrapping
-    mapPaperMap.wrapS=mapPaperMap.wrapT=RepeatWrapping
-    this.uniforms.paperMap.value=paperMap
-    this.uniforms.mapPaperMap.value=mapPaperMap
     this.bloom=fullscreen(glowFragment,this.uniforms)
     this.horizontal=fullscreen(blurFragment,{image:{value:this.halo.texture},axis:{value:new Vector2(1,0)}})
     this.vertical=fullscreen(blurFragment,{image:{value:this.softLight.texture},axis:{value:new Vector2(0,1)}})
@@ -92,13 +85,11 @@ export class Daylight {
     const waterMaterial=new ShaderMaterial({
       vertexShader:surfaceVertex,fragmentShader:surfaceFragment,uniforms:this.uniforms
     })
-    const sandboxMaterial=new ShaderMaterial({
-      vertexShader:sandboxVertex,fragmentShader:sandboxFragment,uniforms:this.uniforms,
-      depthTest:true,depthWrite:true
-    })
-    this.sandbox=new Mesh(landscape.sandbox,sandboxMaterial)
+    const sand={vertexShader:sandboxVertex,fragmentShader:sandboxFragment,uniforms:this.uniforms}
+    this.sandbox=new Mesh(landscape.sandbox,new ShaderMaterial(sand))
     this.sandbox.frustumCulled=false
-    view.scene.add(this.sandbox)
+    const slopes=new Mesh(landscape.slopes,new ShaderMaterial({...sand,defines:{SAND_SLOPE:1}}))
+    view.scene.add(this.sandbox,slopes)
     this.channel=new Mesh(landscape.river,waterMaterial)
     this.liquid.add(this.channel)
     renderer.setClearColor(0,0)
@@ -112,6 +103,51 @@ export class Daylight {
     }
     this.configure(view,Math.max(0,modes.indexOf(this.selector.value==='auto'?'high':this.selector.value)))
     addEventListener('resize',()=>this.configure(view,this.tier))
+  }
+
+  async preheat(view,progress){
+    const {renderer,camera,scene,sun,landscape,effects}=view
+    this.preheating=true
+    await progress(36,'载入纸张与地表纹理')
+    await this.texturesReady
+    const compile=(world,eye,target)=>{
+      renderer.setRenderTarget(target)
+      return renderer.compileAsync(world,eye)
+    }
+    await progress(40,'准备水墨与光影')
+    const passes=[compile(this.screen,this.flat,null),compile(this.liquid,camera,this.water),
+      compile(effects.clouds.scene,camera,effects.clouds.buffer)]
+    if(this.tier)passes.push(compile(this.shade,this.flat,this.occlusion),compile(this.bloom,this.flat,this.halo),
+      compile(this.horizontal,this.flat,this.softLight),compile(this.vertical,this.flat,this.halo))
+    await Promise.all(passes)
+    const [east,south]=landscape.waterSites[Math.floor(landscape.waterSites.length/2)]
+    const river={x:east,z:south}
+    const empty=new Scene()
+    for(const shadows of [false,true]){
+      await progress(shadows?70:48,shadows?'准备近景与阴影':'准备军阵与旗帜')
+      sun.castShadow=shadows
+      await compile(scene,camera,this.base)
+      if(this.tier){
+        await progress(shadows?80:58,'准备河面倒影')
+        renderer.clippingPlanes=[this.clip]
+        renderer.render(empty,camera)
+        await compile(scene,camera,this.mirror)
+        renderer.clippingPlanes=[]
+        renderer.render(empty,camera)
+      }
+      renderer.setRenderTarget(null)
+      await progress(shadows?88:64,shadows?'绘制近景':'绘制河道')
+      view.preview(river,shadows?61:216)
+    }
+    await progress(92,'绘制城池')
+    const capital=view.entities.find(item=>item?.kind==='hq')
+    view.preview(capital??river,65)
+    await progress(96,'绘制全图')
+    if(!view.wide)view.preview()
+    view.render(performance.now())
+    this.preheating=false
+    this.last=0
+    this.warmup=performance.now()+2700
   }
 
   configure(view,tier){
@@ -136,7 +172,8 @@ export class Daylight {
   }
 
   adapt(view,time){
-    const frameTime=time-this.last
+    if(this.preheating)return
+    const frameTime=this.last?time-this.last:0
     this.last=time
     if(this.selector.value!=='auto'||time<this.warmup||document.hidden||frameTime<=0||frameTime>=1500)return
     if(frameTime>34){

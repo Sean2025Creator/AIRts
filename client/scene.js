@@ -17,7 +17,7 @@ import {CampLife} from './camps.js'
 import {residentModels,residentModel} from './residents.js'
 
 export class Scene {
-  constructor(canvas,Daylight){
+  constructor(canvas){
     this.renderer=new Three.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'})
     this.renderer.setPixelRatio(1)
     this.scene=new Three.Scene()
@@ -39,7 +39,12 @@ export class Scene {
     this.renderer.shadowMap.type=Three.PCFSoftShadowMap
     this.scene.add(this.sun,this.sun.target)
     this.influence=new Influence()
-    this.land=new Landscape(this.scene,this.influence)
+  }
+  async prepare(Daylight,progress){
+    await progress(4,'生成地形')
+    this.land=new Landscape()
+    await this.land.build(this.scene,this.influence,progress)
+    await progress(24,'布置河道与草木')
     this.motion=new Motion()
     this.campLife=new CampLife()
     this.scenery=new Scenery(this.scene,this.land,this.motion)
@@ -47,6 +52,7 @@ export class Scene {
     this.effects=new BattleEffects(this.scene)
     this.march=new March()
     this.daylight=new Daylight(this)
+    await progress(30,'集结兵马与城池')
     const night=this.daylight.sky.uniforms.night
     this.legions=new Legions(this.scene,night)
     this.construction=new Construction(this.scene,this.motion)
@@ -85,6 +91,7 @@ export class Scene {
     }
     fading.onBeforeCompile=shadow.onBeforeCompile=fadeShader
     const army=armyMaterials(night)
+    const white=new Three.Color()
     this.models={}
     for(const kind of [...TYPES,...BUILDINGS,'site','ripe','ore',...residentModels]){
       const resident=residentModels.includes(kind)
@@ -104,6 +111,8 @@ export class Scene {
       else mesh.customDepthMaterial=this.motion.depth
       mesh.frustumCulled=false
       mesh.instanceMatrix.setUsage(Three.DynamicDrawUsage)
+      mesh.setColorAt(0,white)
+      mesh.instanceColor.setUsage(Three.DynamicDrawUsage)
       mesh.castShadow=true
       mesh.receiveShadow=true
       mesh.count=0
@@ -117,6 +126,8 @@ export class Scene {
         transition.customDepthMaterial=shadow
         transition.castShadow=transition.receiveShadow=true
         transition.instanceMatrix.setUsage(Three.DynamicDrawUsage)
+        transition.setColorAt(0,white)
+        transition.instanceColor.setUsage(Three.DynamicDrawUsage)
         transition.count=0
         this.models[kind+'Fade']=transition
         this.scene.add(transition)
@@ -149,6 +160,16 @@ export class Scene {
     }
     this.colors.clear()
     this.mines=[]
+  }
+  preview(point,distance){
+    const {wide,span,center}=this
+    const focus=center.clone()
+    if(point)this.go(point,distance)
+    else this.reset()
+    this.render(performance.now())
+    this.center.copy(focus)
+    this.wide=wide
+    this.span=span
   }
   setFactions(players){
     for(const player of players){

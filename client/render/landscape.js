@@ -1,5 +1,6 @@
 import {DataTexture, RedFormat, LinearFilter, Mesh, MeshLambertMaterial, Color, InstancedMesh, PlaneGeometry, Matrix4, BufferGeometry, Float32BufferAttribute, Vector4, MathUtils} from 'three'
 import {blocks,outcrop} from './models.js'
+import {coastPoint} from './ground.js'
 
 const stride=513,step=2
 export const sandLevel=-5.86
@@ -145,6 +146,48 @@ export function riverSurface(land){
   return {river,sites}
 }
 
+export function sandSlopes(land){
+  const {beds}=land.channel
+  const floor=sandLevel-2.5
+  const heights=new Float32Array(beds.length).fill(floor)
+  for(let index=0;index<land.coast.length;index++){
+    if(!land.coast[index])continue
+    const height=beds[index]
+    heights[index]=height
+    const reach=6+height*.21
+    const radius=Math.ceil(reach/step)
+    for(let row=-radius;row<=radius;row++)for(let col=-radius;col<=radius;col++){
+      const neighbor=index+row*stride+col
+      if(land.coast[neighbor]||land.land[neighbor])continue
+      const weight=1-Math.sqrt(row*row+col*col)*step/reach
+      if(weight<=0)continue
+      heights[neighbor]=Math.max(heights[neighbor],floor+(height-floor)*weight**1.5)
+    }
+  }
+  const positions=[],indices=[]
+  const slots=new Int32Array(beds.length).fill(-1)
+  function vertex(index){
+    if(slots[index]===-1){
+      slots[index]=positions.length/3
+      const [east,south]=coastPoint(land,index)
+      positions.push(east,heights[index],south)
+    }
+    return slots[index]
+  }
+  for(let row=0;row<376;row++)for(let col=0;col<512;col++){
+    const index=row*stride+col
+    if(land.land[index])continue
+    if(Math.max(heights[index],heights[index+1],heights[index+stride],heights[index+stride+1])<=floor)continue
+    const nw=vertex(index),ne=vertex(index+1),sw=vertex(index+stride),se=vertex(index+stride+1)
+    indices.push(nw,sw,ne,ne,sw,se)
+  }
+  const geometry=new BufferGeometry()
+  geometry.setAttribute('position',new Float32BufferAttribute(positions,3))
+  geometry.setIndex(indices)
+  geometry.computeVertexNormals()
+  return geometry
+}
+
 export function sandDistanceMap(land){
   const margin=16,width=512+margin*2,height=376+margin*2
   const distances=new Float32Array(width*height).fill(32)
@@ -215,7 +258,7 @@ export function ridgeSurface(land){
   const positions=[],colors=[]
   const foot=new Color('#89876a'),stone=new Color('#89887b'),cap=new Color('#e6e6d9'),tint=new Color()
   function vertex(index){
-    const east=index%stride*step,south=Math.floor(index/stride)*step
+    const [east,south]=coastPoint(land,index)
     const height=relief[index]
     const blend=smooth(height,.18,1.68)
     const up=beds[index]+height-.26
@@ -263,6 +306,7 @@ export class Landscape {
     this.river=river
     this.waterSites=sites
     this.sandDistance=sandDistanceMap(land)
+    this.slopes=sandSlopes(land)
     this.sandbox=new PlaneGeometry(1,1,320,224).rotateX(-Math.PI/2)
     this.sandPokes=Array.from({length:8},()=>new Vector4())
     this.nextSandPoke=0
@@ -302,7 +346,8 @@ export class Landscape {
       const height=land.height(east,south)
       if(!height)continue
       const size=.68+(seed-.81)*4.8
-      matrix.makeRotationY(seed*39).scale({x:size*1.32,y:size*.84,z:size}).setPosition(east,height-.09,south)
+      const [pointX,pointZ]=coastPoint(land,index)
+      matrix.makeRotationY(seed*39).scale({x:size*1.32,y:size*.84,z:size}).setPosition(pointX,height-.09,pointZ)
       rocks.setMatrixAt(rocks.count++,matrix)
     }
     rocks.receiveShadow=true

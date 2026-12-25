@@ -22,9 +22,9 @@ function paperField(width,height){
   return {paper,context,field:context.getImageData(0,0,width,height)}
 }
 
-export function prepareIntro(){
-  const logo=new Image()
+export function prepareIntro(logo){
   logo.src=calligraphy
+  if(matchMedia('(prefers-reduced-motion: reduce)').matches)return null
   const ready=logo.decode().then(()=>true,()=>false)
   return async function play(){
     if(!await ready)return
