@@ -13,11 +13,13 @@ const compile=spec=>program({kind:'rules',code:JSON.stringify(spec)})
 const compiled=program(example)
 assert.deepEqual(await readStrategy(new File([example.code],'strategy.json')),example)
 const html=readFileSync(new URL('../index.html',import.meta.url),'utf8')
-const downloads=[...html.matchAll(/data:application\/json;base64,([^"]*)/g)]
-assert.equal(downloads.length,2)
-for(const download of downloads)assert.equal(Buffer.from(download[1],'base64').toString(),example.code)
+assert.ok(!/data:application\/json;base64,|SDK_BASE64|download="strategy\.json"|下载开局示例|下载 JSON 策略示例/.test(html))
+assert.ok(!html.includes(Buffer.from(example.code).toString('base64')))
 await assert.rejects(readStrategy(new File([example.code],'strategy.js')))
-program({kind:'rules',code:strategyPrompt().split('\n').find(line=>line.startsWith('{"version":'))})
+const prompt=strategyPrompt('自选打法')
+assert.match(prompt,/自选打法/)
+assert.match(prompt,/version、plans、rules 和 default/)
+assert.doesNotMatch(prompt,/"(?:plans|version|default)"\s*:|合法示例/)
 for(const invalid of [null,{},[],{...source,version:2},{...source,default:'missing'},
   {...source,thresholds:{units:241}},{...source,thresholds:{coin:-1}},{...source,thresholds:{stone:1.5}},
   {...source,rules:Array(65).fill(source.rules[0])},{...source,rules:[{when:{units:1},then:'grow'}]},

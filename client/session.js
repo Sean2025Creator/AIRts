@@ -53,12 +53,13 @@ export function startOffline(applyFrame,receive,notice){
   worker.onerror=event=>fail(event.message||'无法加载模拟程序')
   worker.onmessage=({data})=>{
     if(data.type==='frame'){
-      pause.disabled=restart.disabled=false
-      pause.textContent=data.paused?'继续':'暂停'
+      pause.disabled=restart.disabled=data.needsStrategy
+      pause.textContent=data.needsStrategy?'待上传策略':data.paused?'继续':'暂停'
       pause.setAttribute('aria-pressed',String(data.paused))
       document.body.dataset.tick=data.tick
       try{
         applyFrame(data)
+        if(data.full&&data.needsStrategy)element('edit').click()
         send('ready')
       }catch(error){
         fail(error.message)

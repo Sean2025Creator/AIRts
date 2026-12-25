@@ -35,11 +35,10 @@ ${STRATEGY_GOAL}
 ${preference?'我的打法偏好是「'+preference+'」。':''}打法偏好只影响实现目标的方式。没有指定时，兼顾发展、防守、扩张和进攻。以后我提出修改或贴出演练报错时，请保留以上规则和目标并给出修正后的完整文件。
 
 交付要求
-请生成可下载的 UTF-8 文件 strategy.json，最大 ${STRATEGY_MAX_BYTES} 字节。若无法附文件，给出一个 JSON 代码块。文件中只放合法 JSON，不加注释、Markdown、程序代码或多余字段。每 ${STEP} 毫秒选择一个计划。请参考下列合法示例并根据偏好调整。
-{"version":1,"thresholds":{"units":10},"plans":{"grow":{"build":["lumber","farm","barracks","outpost","quarry","house"],"expand":["outpost","lumber","farm","house","farm","town"],"train":["worker","guard"],"workers":64},"fight":{"build":["lumber","farm","barracks","outpost","quarry","house","range"],"expand":["outpost","lumber","farm","house","farm","outpost","town","mill","tower","farm"],"train":["worker","guard","archer"],"workers":96,"attack":"nearest","send":160,"priority":"hq"}},"rules":[{"when":{"units":true,"shield":false},"then":"fight"}],"default":"grow"}
+请生成可下载的 UTF-8 文件 strategy.json，最大 ${STRATEGY_MAX_BYTES} 字节。若无法附文件，给出一个 JSON 代码块。文件中只放合法 JSON，不加注释、Markdown、程序代码或多余字段。每 ${STEP} 毫秒选择一个计划。请根据我在对话里提出的打法独立设计策略，交付前按照下列规则检查文件。
 
 规则格式
-- version 固定为 1。plans 定义 1 到 32 个命名计划。rules 是最多 64 条规则的数组，每项只有 when 和 then。每条规则的 when 是条件对象，所有条件都满足才命中。按顺序采用第一个命中项的 then 指定的计划，否则采用 default。then 和 default 都必须是已有的计划名。
+- 顶层必须包含 version、plans、rules 和 default。version 固定为 1。plans 是一个对象，定义 1 到 32 个命名计划。rules 是最多 64 条规则的数组，每项只有 when 和 then。每条规则的 when 是条件对象，所有条件都满足才命中。按顺序采用第一个命中项的 then 指定的计划，否则采用 default。then 和 default 都必须是已有的计划名。
 - thresholds 可省略或只覆盖部分默认值。默认 food 35、wood 30、stone 10、ore 8、coin 20、units 10、age 450。资源为 0 到 9999 的整数，units 为 0 到 ${LIMIT} 的己方单位总数（含工人），age 为 0 到 36000 的本局存活轮数。
 - when 中上述七项用 true 代表达到门槛，false 代表低于门槛。数值也可直接比较，例如 {"food":{"gte":20,"lt":80},"troops":{"gt":{"stat":"enemy.troops","factor":1.2}}}。允许 eq、ne、lt、lte、gt、gte，同时满足。右侧可用数字或 {"stat":"数值字段","factor":1,"add":0}，后两项可省略。布尔开关只用 true 或 false。
 - 计划只允许以下可选字段，空计划为 {}。选中计划在这一轮完整替代其他计划。未使用扩展字段时保留原有行为。

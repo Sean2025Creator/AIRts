@@ -449,7 +449,7 @@ button.ink-flash,.button.ink-flash{animation:vermillionFlash .28s cubic-bezier(.
 <canvas id="minimap" class="panel" width="512" height="376" hidden aria-label="领土小地图" title="点击或拖动定位 · 白框表示视野"></canvas>
 <section id="guide" class="panel"><button id="guideToggle" aria-expanded="true" title="展开或收起观战指南">神州战场</button>
 <div class="fairPlay" id="guideRule"><strong class="goal">{{STRATEGY_GOAL}}</strong>{{FAIR_PLAY}}</div>
-<small>悬停查看地块信息，点击领土放大。深浅双线标出势力边界，斜纹表示断供。</small><small>地图始终朝北。滚轮缩放，左键平移，放大后可点击小地图定位。</small><button id="guideCopy" aria-live="polite" aria-describedby="guideRule">复制 AI 提示词</button><small>发给 AI 生成策略文件，加入战局时上传。</small></section>
+<small>悬停查看地块信息，点击领土放大。深浅双线标出势力边界，斜纹表示断供。</small><small>地图始终朝北。滚轮缩放，左键平移，放大后可点击小地图定位。</small><button id="guideCopy" aria-live="polite" aria-describedby="guideRule">复制 AI 提示词</button><small>开局需要自备策略。你可以自己写，也可以请 AI 帮忙。</small></section>
 <section id="info" class="panel" hidden><button id="reportToggle" aria-expanded="true" title="展开或收起军政奏报">军政奏报</button><div class="row"><h2 id="name"></h2><button id="edit" class="primary" hidden>上传策略</button></div>
 <div id="lifeStatus"></div><div id="bounty"></div>
 <div class="spawnRow" id="mySpawn" hidden><label for="editSpawn">出生地偏好</label><button id="editSpawn" aria-haspopup="dialog"></button></div>
@@ -477,8 +477,9 @@ button.ink-flash,.button.ink-flash{animation:vermillionFlash .28s cubic-bezier(.
 <fieldset id="patterns"><legend>选择旗帜</legend><div id="flags"></div></fieldset>
 <div class="spawnRow"><label for="joinSpawn">出生地偏好</label><button id="joinSpawn" type="button" aria-haspopup="dialog">全图随机 · 选点</button></div>
 <div class="row strategyRow"><label for="joinFile">开局策略文件（必选）</label><button id="joinCopy" type="button" aria-live="polite" aria-describedby="joinRule">复制 AI 提示词</button></div>
-<label id="joinUpload"><span id="joinFileName">选择文件或拖到这里</span><input id="joinFile" type="file" accept=".json" aria-describedby="joinLimits" required></label>
-<small id="joinLimits">.json ≤ 16 KiB　·　最多 64 条规则</small><a href="data:application/json;base64,SDK_BASE64" download="strategy.json">下载开局示例</a>
+<small id="joinSteps">请上传你自己的 JSON 策略。需要 AI 帮忙时，复制提示词发给它，再保存生成的文件。</small>
+<label id="joinUpload"><span id="joinFileName">选择文件或拖到这里</span><input id="joinFile" type="file" accept=".json" aria-describedby="joinSteps joinLimits" required></label>
+<small id="joinLimits">.json ≤ 16 KiB　·　最多 64 条规则</small>
 <div id="formError" role="alert"></div>
 <div class="row"><button id="cancel" type="button">继续观战</button><button class="primary" id="enter" type="button" disabled>上传并加入</button></div>
 </fieldset></dialog>
@@ -494,10 +495,10 @@ button.ink-flash,.button.ink-flash{animation:vermillionFlash .28s cubic-bezier(.
 <div class="row"><h2 id="title">上传策略</h2><button id="close">关闭</button></div>
 <p>策略文件仅供你的势力运行，其他玩家和观众无法查看。</p>
 <section>
-<h3><span>1</span>让 AI 写策略</h3>
+<h3><span>1</span>准备自己的策略</h3>
 <div class="fairPlay" id="studioRule"><strong class="goal">{{STRATEGY_GOAL}}</strong>{{FAIR_PLAY}}{{AI_RULE}}</div>
-<p>复制提示词发给 AI，和它聊聊打法，保存它生成的 <code>strategy.json</code>。已有文件可直接上传。</p>
-<input id="request" aria-label="打法偏好（选填）" maxlength="200" placeholder="打法偏好（选填），如先发展粮木，再用骑兵突袭">
+<p>自己编写策略，或复制提示词请 AI 帮你写。准备好 <code>strategy.json</code> 后直接上传。</p>
+<input id="request" aria-label="打法偏好（选填）" maxlength="200" placeholder="写下你的打法偏好（选填）">
 <button id="copyPrompt" aria-live="polite" aria-describedby="studioRule">复制 AI 提示词</button>
 </section>
 <section>
@@ -517,7 +518,6 @@ button.ink-flash,.button.ink-flash{animation:vermillionFlash .28s cubic-bezier(.
 <p><code>build</code> 补足固定数量。添加 <code>expand</code> 数组可循环扩建，最多同时开工 3 处。发展和出征计划都写上，出兵期间也能继续建城。</p>
 <p><code>rules</code> 中每项用 <code>when</code> 指定条件，用 <code>then</code> 选择计划。没有命中时采用 <code>default</code>。</p>
 <p>玩家可用 <code>underAttack</code> 判断最近 8 秒内建筑是否受击，用 <code>groups</code> 派兵增援。点击「复制 AI 提示词」查看全部条件、变量和指令。默认机器人沿用原有策略。</p>
-<a id="sdk" href="data:application/json;base64,SDK_BASE64" download="strategy.json">下载 JSON 策略示例</a>
 <div id="catalog"></div></details></aside>
 <dialog id="copyHelp" class="panel" aria-labelledby="copyTitle">
 <h2 id="copyTitle">请手动复制提示词</h2><p>浏览器未允许自动复制。请复制下方已选中的文字，粘贴到 AI 对话中。</p>

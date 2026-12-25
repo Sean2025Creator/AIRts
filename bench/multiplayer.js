@@ -56,8 +56,15 @@ async function connect(key){
 }
 try{
   await start()
+  for(const path of ['/strategy.json','/sdk/strategy.json']){
+    const response=await fetch(address+path)
+    assert.equal(response.status,404)
+    assert.equal(response.headers.has('content-disposition'),false)
+  }
   const first=await connect()
   await first.until(frame=>frame.full&&frame.roster.list.length===15)
+  first.send('join',{name:'练兵甲',flag:FLAGS[0].name})
+  assert.match((await first.until(message=>message.type==='joinError')).text,/上传策略文件/)
   first.send('join',{name:'练兵甲',flag:FLAGS[0].name,kind:'rules',code})
   const owner=await first.until(message=>message.type==='welcome')
   assert.ok(owner.key)

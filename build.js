@@ -20,14 +20,12 @@ const script=await bundle('game.js',{
   OFFLINE:String(offline),OFFLINE_WORKER:JSON.stringify(worker)
 })
 const paper=JSON.parse(await readFile('client/render/paper.json','utf8'))
-const sdk=await readFile('sdk/strategy.json')
 let html=(await readFile('client/shell.html','utf8'))
   .replaceAll('{{FAIR_PLAY}}',FAIR_PLAY)
   .replaceAll('{{AI_RULE}}',AI_RULE)
   .replaceAll('{{BOUNTY_RULE}}',BOUNTY_RULE)
   .replaceAll('{{STRATEGY_GOAL}}',STRATEGY_GOAL)
   .replaceAll('PAPER_DATA',paper)
-  .replaceAll('SDK_BASE64',sdk.toString('base64'))
 if(offline){
   html=html.replace('data-client-version=""','data-client-version="4-offline"')
     .replace('<meta charset="utf-8">',`<meta charset="utf-8">

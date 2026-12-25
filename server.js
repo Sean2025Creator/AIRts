@@ -23,8 +23,9 @@ await mkdir(dir,{recursive:true})
 const file=join(dir,'realms.json')
 let save
 try{save=JSON.parse(await readFile(file,'utf8'))}catch(error){if(error.code!=='ENOENT')throw error}
-const sdk=await readFile(new URL('./sdk/strategy.json',import.meta.url))
-const bots=process.argv.includes('--no-bots')?null:program({kind:'rules',code:sdk.toString()})
+const bots=process.argv.includes('--no-bots')?null:program({
+  kind:'rules',code:await readFile(new URL('./sdk/strategy.json',import.meta.url),'utf8')
+})
 const world=new World(save,bots)
 const strategies=new Strategies()
 let writing=Promise.resolve()
@@ -46,9 +47,6 @@ const server=createServer((request,response)=>{
       runs:world.teams.reduce((sum,team)=>sum+team.runs,0),connections:sockets.clients.size,
       protocol:PROTOCOL,clientVersion,strategies:strategies.metrics,front:frontView(world),
       units:world.entities.length-world.buildings.length,buildings:world.buildings.length,...world.stats}))
-  }else if(request.url==='/strategy.json'){
-    response.writeHead(200,{'Content-Type':'application/json','Content-Disposition':'attachment; filename="strategy.json"'})
-    response.end(sdk)
   }else if(request.url==='/'||request.url==='/index.html'){
     response.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-cache'})
     response.end(html)

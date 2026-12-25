@@ -6,7 +6,7 @@
 
 浏览器通过 HTTPS 和 WSS 访问西安 Nginx。Nginx 转到本机 `127.0.0.1:18101`，经 FRP 加密隧道到 NAS 的 `127.0.0.1:8791`，再由 Docker 转发到 `server:3000`。公网入口使用现有域名证书和 443 端口，80 端口重定向到 HTTPS。两个中转端口均只绑定回环地址。
 
-- `index.html` 是固定连接 `wss://airts.seannashome.top/live` 的发布包。JS、渲染资源和 JSON 策略示例已内嵌。`/AIRts.html` 让浏览器直接下载相同文件。
+- `index.html` 是固定连接 `wss://airts.seannashome.top/live` 的发布包，内嵌 JS 和渲染资源。`/AIRts.html` 提供相同的客户端。机器人策略只在服务端加载，`/strategy.json` 应返回 404。
 - 玩家身份保存在浏览器本地。网页与下载文件的存储空间通常分开，换浏览器、移动文件或清理站点数据后可能无法找回原身份。
 - 线上是开放战局。访问者可以观战，上传有效的 JSON 规则后即可入场。服务端在发布时编译规则，实战直接查表。部署未增加邀请码或账户系统。
 - `airts-server-1` 使用非 root 用户、只读根文件系统和独立卷 `airts_world`。存档位于 `/data/realms.json`。首次上线时新建空卷，未导入本地数据。测试阵容和指挥官仅用于 `bench/`。

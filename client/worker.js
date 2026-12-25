@@ -1,7 +1,7 @@
 import {World} from '../sim/world.js'
 import {newEra} from '../sim/dynasty.js'
 import {standings} from '../sim/standings.js'
-import example from '../sdk/strategy.json' with {type:'json'}
+import botRules from '../sdk/strategy.json' with {type:'json'}
 import {statistics,snapshot,changes} from '../sim/network.js'
 import {remaining} from '../sim/domain.js'
 import {program,selectPlan} from '../sim/execute.js'
@@ -10,17 +10,16 @@ import {validateSpawnPreference} from '../sim/players.js'
 import {FLAGS,STEP} from '../common.js'
 
 const strategies=new Strategies()
-const sample=program({kind:'rules',code:JSON.stringify(example)})
+const botProgram=program({kind:'rules',code:JSON.stringify(botRules)})
 
 function loadWorld(data){
   if(data){
     data.teams[0].lastSeenAt=Date.now()
-    return new World(data,sample)
+    return new World(data,botProgram)
   }
   const match=new World()
-  const owner=match.join({name:'我的势力',flag:FLAGS[0].name})
-  publish(owner,sample)
-  const populated=new World(match.serialize(),sample)
+  match.join({name:'我的势力',flag:FLAGS[0].name})
+  const populated=new World(match.serialize(),botProgram)
   populated.scatterOre()
   return populated
 }
@@ -55,7 +54,7 @@ function frame(force=false){
     if(source&&target)shots.push(source.slot,target.slot)
   }
   const positions=current.coords.slice()
-  postMessage({type:'frame',paused,full,roster,focus,stats,capacity:full?current.capacity:0,
+  postMessage({type:'frame',paused,needsStrategy:!owner.program,full,roster,focus,stats,capacity:full?current.capacity:0,
     add,remove,update,land,shots,positions,tick:world.tick},[positions.buffer])
   previous=current
   revision=world.revision
@@ -84,7 +83,7 @@ function begin(match,stopped=false){
   world=match
   selected=1
   previous=null
-  paused=stopped
+  paused=stopped||!world.teams[0].program
   frame(true)
   save()
   deadline=performance.now()
@@ -103,7 +102,13 @@ function strategy(message){
     postMessage({type:'feedback',text:'命中计划 '+name+' · '+JSON.stringify(plan)})
     return
   }
+  const first=!owner.program
   publish(owner,next,rollback)
+  if(first){
+    paused=false
+    deadline=performance.now()
+    schedule()
+  }
   frame(true)
   save()
   postMessage({type:'feedback',published:true,text:(rollback?'已回滚':owner.eliminated?'下局生效':'策略已生效')+' · v'+owner.version})
@@ -132,13 +137,13 @@ self.onmessage=({data:message})=>{
     pending=false
     if(missed)frame()
   }else if(type==='save')save()
-  else if(type==='pause'){
+  else if(type==='pause'&&world.teams[0].program){
     paused=!paused
     deadline=performance.now()
     schedule()
     frame(true)
     save()
-  }else if(type==='restart'){
+  }else if(type==='restart'&&world.teams[0].program){
     newEra(world)
     begin(loadWorld(world.serialize()))
   }
