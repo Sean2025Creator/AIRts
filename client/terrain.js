@@ -1,4 +1,6 @@
 import * as Three from 'three'
+import {sculpt,sandLevel} from './render/landscape.js'
+import {smoothTerrain} from './render/ground.js'
 import {inside,islands,islets,rivers,keyOf} from '../land.js'
 import {terrain} from '../atlas.js'
 
@@ -43,40 +45,16 @@ export class Landscape {
     this.coast=new Uint8Array(count)
     this.chunks=[]
     this.seedHeights()
-    const surface=new Three.MeshLambertMaterial({vertexColors:true,flatShading:true})
+    const biome=(east,south)=>terrain[keyOf(east,south)]
+    this.mountain=(east,south)=>biome(east,south)==='mountain'
+    this.channel=sculpt(this,rivers,biome)
+    const surface=new Three.MeshLambertMaterial({vertexColors:true})
     influence.attach(surface)
     const cliff=new Three.MeshLambertMaterial({vertexColors:true,side:Three.DoubleSide})
     for(let row=0;row<rows;row+=48)for(let column=0;column<columns;column+=48){
       this.chunk(scene,column,row,surface,cliff)
     }
-    this.time={value:0}
-    const sea=new Three.Mesh(new Three.PlaneGeometry(12000,12000),new Three.ShaderMaterial({
-      uniforms:{seaTime:this.time},
-      vertexShader:`
-        varying vec2 tide;
-        void main(){
-          tide=position.xy;
-          gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
-        }`,
-      fragmentShader:`
-        uniform float seaTime;
-        varying vec2 tide;
-        void main(){
-          float blend=.5+.25*sin(tide.x*.018+tide.y*.026)+.25*sin(tide.x*.031-tide.y*.011);
-          vec3 water=mix(vec3(.056,.258,.28),vec3(.12,.395,.393),blend);
-          vec2 drift=vec2(tide.x+.42*seaTime,tide.y);
-          vec2 grid=floor(drift/vec2(6.,2.));
-          float seed=fract(sin(dot(grid,vec2(17.17,53.41)))*4625.34);
-          vec2 local=fract(drift/vec2(6.,2.));
-          float crest=(1.-smoothstep(.08,.18,abs(local.y-.5)))*(1.-smoothstep(.13,.32,abs(local.x-.5)));
-          water+=vec3(.12,.18,.16)*crest*smoothstep(.8,.96,seed)*(.65+.35*sin(seaTime*1.5+seed*113.));
-          gl_FragColor=vec4(water,1.);
-          #include <colorspace_fragment>
-        }`
-    }))
-    sea.rotation.x=-Math.PI/2
-    sea.position.set(512,0,376)
-    scene.add(sea)
+    smoothTerrain(this,surface)
   }
   seedHeights(){
     for(let row=0;row<rows;row++)for(let column=0;column<columns;column++){
@@ -206,12 +184,13 @@ export class Landscape {
     make(positions,colors,indices,surface)
     make(edges,shades,edgeIndices,cliff)
   }
-  pointAt(camera,normalized){
+  pointAt(camera,normalized,sandOnly=false){
     if(!this.raycaster)this.raycaster=new Three.Raycaster()
     this.raycaster.setFromCamera(normalized,camera)
     const hits=this.raycaster.intersectObjects(this.chunks,false)
-    if(hits.length)return hits[0].point
+    if(hits.length)return sandOnly?null:hits[0].point
     const ray=this.raycaster.ray
-    return ray.at(-ray.origin.y/ray.direction.y,new Three.Vector3())
+    if(sandOnly)return ray.direction.y<0?ray.at((sandLevel-ray.origin.y)/ray.direction.y,new Three.Vector3()):null
+    return ray.at(Math.min(camera.far*.32,-ray.origin.y/Math.min(-.001,ray.direction.y)),new Three.Vector3())
   }
 }

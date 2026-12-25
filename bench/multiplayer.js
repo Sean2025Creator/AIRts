@@ -8,7 +8,9 @@ import WebSocket from 'ws'
 import {FLAGS} from '../common.js'
 import {FrameReader,PROTOCOL} from '../replication.js'
 import {verifyClient} from '../release.js'
-import {Match} from '../sim/match.js'
+import {World} from '../sim/world.js'
+import {program} from '../sim/execute.js'
+import {newEra} from '../sim/dynasty.js'
 
 const directory=await mkdtemp(join(tmpdir(),'airts-v4-'))
 const clients=new Set()
@@ -26,9 +28,9 @@ async function start(){
 async function stop(){
   for(const client of clients)client.terminate()
   clients.clear()
-  if(server?.connected){
+  if(server?.exitCode===null){
     const done=once(server,'exit',{signal:AbortSignal.timeout(8000)})
-    server.disconnect()
+    server.kill('SIGTERM')
     await done
   }
 }
@@ -55,12 +57,12 @@ async function connect(key){
 try{
   await start()
   const first=await connect()
-  await first.until(frame=>frame.full&&frame.roster.list.length===0)
+  await first.until(frame=>frame.full&&frame.roster.list.length===15)
   first.send('join',{name:'练兵甲',flag:FLAGS[0].name,kind:'rules',code})
   const owner=await first.until(message=>message.type==='welcome')
   assert.ok(owner.key)
   const initial=await first.until(frame=>frame.focus?.own===owner.own)
-  assert.equal(initial.roster.list.length,15)
+  assert.equal(initial.roster.list.length,16)
   assert.equal(initial.stats.focus.version,1)
   const second=await connect()
   await second.until(frame=>frame.full)
@@ -68,21 +70,23 @@ try{
   const peer=await second.until(message=>message.type==='welcome')
   assert.notEqual(peer.own,owner.own)
   const next=await first.until(frame=>frame.roster?.list.some(row=>row[0]===peer.own))
-  assert.equal(next.stats.players,16)
+  assert.equal(next.stats.players,17)
   first.send('preview',{id:owner.own,kind:'rules',code})
   assert.match((await first.until(message=>message.type==='feedback')).text,/本轮计划/)
   first.send('publish',{id:owner.own,kind:'rules',code})
   await first.until(frame=>frame.stats?.focus?.version===2)
-  second.send('select',{id:owner.own})
-  const viewed=await second.until(frame=>frame.focus?.id===owner.own)
+  const spectator=await connect()
+  await spectator.until(frame=>frame.full)
+  spectator.send('select',{id:owner.own})
+  const viewed=await spectator.until(frame=>frame.focus?.id===owner.own)
   assert.equal(viewed.focus.editable,false)
   assert.equal(viewed.stats.focus.version,undefined)
   first.send('resync')
   const fresh=await first.until(frame=>frame.full)
   assert.ok(fresh.tick>initial.tick)
   const health=await (await fetch(address+'/health')).json()
-  assert.equal(health.humans,2)
-  assert.equal(health.ai,14)
+  assert.equal(health.players-health.ai,2)
+  assert.equal(health.ai,15)
   await stop()
   await start()
   const resumed=await connect(owner.key)
@@ -92,9 +96,10 @@ try{
   assert.ok(state.tick>=fresh.tick)
   resumed.send('undo',{id:owner.own})
   await resumed.until(frame=>frame.stats?.focus?.version===3)
-  const saved=JSON.parse(await readFile(join(directory,'realms-v4.json'),'utf8'))
-  const match=new Match(saved,null,true)
-  const following=new Match({},match,true)
+  const saved=JSON.parse(await readFile(join(directory,'realms.json'),'utf8'))
+  const following=new World(saved,program({kind:'rules',code}))
+  newEra(following)
+  assert.equal(following.teams.filter(team=>team.bot&&!team.inactive).length,13)
   assert.equal(following.teams[peer.own-1].key,peer.key)
   assert.equal(following.teams[owner.own-1].name,'练兵甲')
   console.log('v4 多人战场通过 · 双人入局、同步、策略、观战、重启恢复和换局')

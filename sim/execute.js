@@ -47,7 +47,7 @@ function plan(value){
 }
 
 export function program(input){
-  if(input?.kind!=='rules'||typeof input.code!=='string'||Buffer.byteLength(input.code)>STRATEGY_MAX_BYTES)
+  if(input?.kind!=='rules'||typeof input.code!=='string'||new TextEncoder().encode(input.code).length>STRATEGY_MAX_BYTES)
     throw Error('请上传不超过 16 KiB 的 JSON 规则文件')
   let spec
   try{spec=JSON.parse(input.code)}catch{throw Error('策略必须是有效的 JSON 文件')}

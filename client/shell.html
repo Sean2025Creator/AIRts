@@ -217,6 +217,145 @@ button.primary{background:#b3402d;color:#fff2ca;border-color:#fcaa78;box-shadow:
 #bounty{color:#9be7c2;font-size:13px;font-variant-numeric:tabular-nums}
 #rankBody .annal{white-space:normal;text-align:left;color:#c3d7c9;font-weight:400}
 #rankBody summary{cursor:pointer;color:#efce87}
+#offline{position:fixed;bottom:12px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:6px;padding:6px 8px;white-space:nowrap}
+#offline small{color:#9be7c2;padding:0 5px}
+#offline button{padding:7px 14px}
+#pause[aria-pressed=true]{background:#98402d}
+#feedback{overflow-wrap:anywhere}
+#info{bottom:64px;max-height:calc(100dvh - 215px)}
+#offline~#telemetry{max-width:145px}
+#notice{bottom:72px}
+@media(max-width:870px){#telemetry{display:none}#info{max-height:40dvh}#offline{bottom:6px}#minimap{bottom:65px}}
+body{
+  --edge:1px solid #89663c4a;--gold:#81401f;--ink:#262922;--seal:#a03120;--bronze:#916734;
+  --brush:KaiTi,STKaiti,"Songti SC",SimSun,serif;
+  --paper:radial-gradient(ellipse at 0% 5%,#89512033,transparent 54%),
+    radial-gradient(ellipse at 94% 94%,#78441827,transparent 44%),
+    linear-gradient(105deg,#b27e3947,transparent 18%,#e9cc8747 44%,transparent 77%,#a56a2736),
+    url("PAPER_DATA"),url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='155' height='155'%3E%3Cfilter id='n'%3E%3CfeTurbulence baseFrequency='.54 .26' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Cpath filter='url(%23n)' opacity='.23' d='M0 0h155v155H0z'/%3E%3C/svg%3E"),#d9ba79;
+  background:#d6c6a5;color:var(--ink);
+}
+.panel,#info.panel,#studio.panel,dialog.panel,#career.panel,#identity.panel,#offline.panel{
+  background:var(--paper);border:1px solid #755831;border-radius:2px;
+  box-shadow:inset 0 0 0 3px #b68b4c,inset 0 0 0 4px #a7875585,0 4px 12px #1b160f42;
+  color:var(--ink);scrollbar-color:#a88b5b #efe2c6;scrollbar-width:thin;filter:brightness(var(--paper-brightness,1))
+}
+#shade{background:radial-gradient(ellipse at 50% 48%,transparent 64%,#452f1c1f)}
+h1,h2,#studio h3,#career h2,#stats b,#stock b{color:var(--ink);font-family:var(--brush);text-shadow:none}
+h1{letter-spacing:.15em}h2{font-size:18px}
+small,#stats small,#info p,#guide small,#log,#studio p,#career .hint,#career .aiLabel,#rankEmpty,#rankBody .annal,
+#identity p,#spawnPicker p,#legend small,#inspect small,#description,summary,#rankBody summary{color:#413524}
+#bounty,#lifeStatus,#domain,#rankSummary,#offline small,#studio #feedback,#spawnSelection,.fairPlay,.goal{color:#613312}
+#stock .loss,#alert,#formError,#storageWarning,#storageHint,#status.ending,#career tr.medal td:first-child{color:var(--seal)}
+#studio code,#studio #current,#stock span,#execution,#joinUpload:has(input:valid){color:#206051}
+button,select,.button,input,textarea,#dispatch button,#tools button,#tools #ranks,#quality,#studio textarea,#rankTabs button,
+#request,#nickname,#promptText,#flags label,#joinUpload,#chooseFile{
+  border:1px solid #9873438c;border-radius:1px;background:linear-gradient(#f5dc9c91,#bf974f66);color:#44321f
+}
+#request::placeholder{color:#756447}
+button:hover:not(:disabled),#tools button:hover,#tools #ranks:hover,.button:hover,select:hover,
+#joinUpload:hover,#chooseFile:hover,#chooseFile.dragging,#flags label:has(input:checked){
+  background:#dbc49a;border-color:#846339;color:#302417
+}
+button.primary,.button.primary,#tools button[aria-pressed=true],#rankTabs button[aria-pressed=true],
+#dispatch #supply.active,#pause[aria-pressed=true]{
+  background:linear-gradient(115deg,#b13922,#8b281c);color:#fff5d8;border:1px solid #772014;
+  box-shadow:inset 0 0 0 2px #912519,inset 0 0 0 3px #e7ab7b8c
+}
+button.primary:hover:not(:disabled){background:#b6442e;color:#fff4db}
+select option,#career th,#versions{background:#cfac6a;color:var(--ink)}
+#career td,#career th{border-bottom:var(--edge)}
+#career tr.mine,#chooseFile.ready{background:#cfa966;color:#6b271b}
+#studio section,#studio details{border-color:#a48654}
+#studio h3 span{background:var(--seal)}
+#telemetry,#objectives button,#dispatch button{background:#222823ed;color:#faeccf;border:1px solid #bf9e63;border-radius:1px}
+#dispatch button:hover:not(:disabled){background:#404339;color:#fff4db}
+#objectives button:after{color:#aa3a23;text-shadow:0 0 2px #fff2d3}
+#minimap{border:3px double #c79f59;outline:1px solid #725632;box-shadow:0 3px 9px #251c1345}
+#seaBoundary{stroke:#916840}
+#stats b,#stock b{font-family:Georgia,SimSun,serif}
+#stats div{border-color:#97692f55}
+#tools{padding:7px;gap:4px}
+#tools button{display:flex;align-items:center;gap:5px;justify-content:center;letter-spacing:.06em;font-family:var(--brush);font-size:16px;padding:8px 6px}
+#tools button svg{width:17px;height:19px;stroke:currentColor;stroke-width:1.65;fill:none;stroke-linecap:round;stroke-linejoin:round}
+#tools #more,#tools #less{font-size:19px;line-height:1}
+#quality{width:100%;max-width:84px;font-size:12px;padding:7px 3px;text-align:center}
+#name{color:#282822;display:flex;align-items:center;gap:7px;font-size:16px;letter-spacing:.02em}
+#name:before{content:"";width:12px;height:19px;background:var(--faction);clip-path:polygon(0 0,100% 0,100% 100%,50% 78%,0 100%)}
+#reportToggle{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:3px 9px;
+  font:700 16px/1.55 var(--brush);color:#fff2d1;background:#282923;letter-spacing:.15em;border:none;
+  clip-path:polygon(0 7%,27% 0,73% 6%,99% 0,97% 25%,100% 95%,53% 99%,0 94%,1% 53%)}
+#reportToggle:after{content:"−";font-family:serif}
+#reportToggle[aria-expanded=false]:after{content:"＋"}
+#info .row{margin-top:8px}#info:has(#reportToggle[aria-expanded=false]){width:auto;padding:7px;overflow:visible}
+#info:has(#reportToggle[aria-expanded=false])>:not(#reportToggle){display:none}
+#hour{font:700 15px var(--brush);color:var(--seal);white-space:nowrap;letter-spacing:.06em;border-left:var(--edge);padding-left:12px}
+.brand svg{width:38px;background:none;border:0;box-shadow:none;transform:rotate(-4deg)}
+.brand h1{font:700 23px var(--brush)}
+#info{max-height:calc(100dvh - 215px)}
+#info #stock{border-color:#9674425e}
+@media(min-width:871px){
+  header{top:15px;left:27px;right:27px;background:var(--paper);border:1px solid #8f6636;
+    box-shadow:inset 0 0 0 3px #b99350,inset 0 0 0 4px #a9875059,0 4px 11px #1e191336;gap:4px}
+  header:before,header:after{position:absolute;content:"";height:calc(100% + 12px);width:12px;top:-6px;left:-7px;
+    background:linear-gradient(#654627 5%,#b99250 5% 10%,transparent 10% 90%,#b99250 90% 95%,#654627 95%),
+    linear-gradient(90deg,#68451e,#e1c58c 50%,#6a4b28);border-radius:1px}
+  header:after{left:auto;right:-7px}
+  header .panel{box-shadow:none;border:none;background:transparent}
+  .brand{padding:9px 0 9px 20px}
+  #actions{padding:8px 18px 8px 0}
+  #stats div{padding:0 clamp(8px,1.6vw,36px)}
+  #stats small{display:block}#stats b{font-size:21px}
+  #dispatch:has(#stores:not([hidden]))~#legend,#legend{top:99px;left:50%;transform:translateX(-50%);max-width:min(420px,calc(100vw - 580px))}
+  #legend h2{display:none}#legend div{margin:0 0 3px;justify-content:center}
+}
+@media(min-width:871px) and (max-width:1120px){
+  #stats div{padding:0 8px}#actions select{max-width:100px}#actions button{padding:7px}
+  #hour{font-size:13px;padding-left:5px}.brand{gap:4px;padding-left:12px}.brand svg{display:none}
+}
+@media(max-height:705px) and (min-width:871px){#tools{top:88px;gap:2px}#tools button{padding:5px 9px}#info{max-height:calc(100dvh - 205px)}}
+@media(max-width:870px){
+  .brand{gap:6px;padding:6px 8px}.brand h1{font-size:17px}
+  #hour{font-size:12px;padding-left:5px}
+  #tools{gap:2px;padding:4px;max-width:calc(100vw - 20px)}
+  #tools button{font-size:13px;padding:6px 5px;white-space:nowrap}
+  #quality{max-width:68px;padding:5px 1px}#tools #more,#tools #less{font-size:13px;min-width:24px}
+  #info{max-height:40dvh}#tools button svg{display:none}
+}
+@media(max-width:870px) and (orientation:portrait){
+  #dispatch:has(#stores:not([hidden]))~#legend,#legend{top:239px;max-width:calc(100vw - 163px);padding:8px 10px}
+  #legend h2{display:none}
+}
+@media(max-width:650px) and (orientation:portrait){
+  header{gap:3px}#stats{width:100%;justify-content:space-evenly}#stats div{padding:0 4px}
+  #hour{position:absolute;left:95px;top:8px;font-size:11px;letter-spacing:0}
+  .brand{width:47%}#actions{width:52%;padding:5px;gap:2px}#actions button{white-space:nowrap;padding-inline:4px}
+  #actions select{min-width:0;flex:1}#tools{top:126px}#dispatch{top:175px}#minimap{top:175px}
+  #dispatch:has(#stores:not([hidden]))~#legend,#legend{top:215px}
+  #tools button{min-width:0;padding-inline:4px;font-size:12px}#quality{max-width:60px}
+}
+@media(max-width:370px){#hour{left:86px;top:9px;font-size:10px;padding-left:2px}.brand h1{font-size:15px}#actions button{font-size:11px}}
+@media(max-height:540px) and (orientation:landscape){
+  #tools{top:84px;display:flex;right:8px;padding:3px}
+  #dispatch{top:84px}#info{bottom:10px;max-height:58dvh;max-width:40vw}
+  #legend,#dispatch:has(#stores:not([hidden]))~#legend{top:134px;left:auto;right:10px}
+  #offline{left:auto;right:8px;transform:none}
+}
+button:not(:disabled),.button,select{transition:filter .12s ease,transform .12s ease,box-shadow .12s ease}
+button:not(:disabled):active,.button:active,select:active{transform:translateY(1px) scale(.985)}
+button.ink-flash,.button.ink-flash{animation:vermillionFlash .28s cubic-bezier(.2,.8,.25,1)}
+@keyframes vermillionFlash{
+  0%{filter:brightness(1);box-shadow:inset 0 0 0 0 #c8322499,0 0 0 #c8322400}
+  22%{filter:brightness(1.35);box-shadow:inset 0 0 0 2px #e54b32,0 0 18px #c832248c}
+  100%{filter:brightness(1);box-shadow:inset 0 0 0 0 #c8322400,0 0 0 #c8322400}
+}
+#guide,#info,#inspect,#notice,#studio,dialog.panel{isolation:isolate}
+#guide:after,#info:after,#inspect:after,#notice:after,#studio:after,dialog.panel:after{
+  content:"";position:absolute;inset:3px;z-index:-1;pointer-events:none;border:1px solid #17120d8a;opacity:.52;mix-blend-mode:multiply;
+  background:radial-gradient(circle at 3% 17%,#16110c99 0 2px,transparent 3px),radial-gradient(circle at 97% 74%,#16110c80 0 2px,transparent 3px),radial-gradient(circle at 42% 100%,#16110c66 0 1px,transparent 3px);
+  filter:blur(.25px);clip-path:polygon(0 2%,7% 0,18% 2%,32% 0,48% 1%,63% 0,79% 2%,100% 0,98% 16%,100% 31%,98% 47%,100% 65%,98% 82%,100% 100%,84% 98%,68% 100%,53% 98%,37% 100%,21% 98%,4% 100%,2% 82%,0 66%,2% 49%,0 32%,2% 15%);
+}
+@media(prefers-reduced-motion:reduce){button.ink-flash{animation:none}}
 </style>
 <canvas id="field"></canvas><div id="shade"></div>
 <svg id="seaBoundary" aria-hidden="true"><path id="dashes"/></svg>
@@ -224,11 +363,12 @@ button.primary{background:#b3402d;color:#fff2ca;border-color:#fcaa78;box-shadow:
 <div id="objectives" aria-label="战略据点"><button hidden></button><button hidden></button></div>
 <div id="dispatch"><button hidden id="stores" title="点击切换西仓和东仓">查看粮仓</button><button hidden id="supply"></button></div>
 <header>
-<div class="panel brand"><svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><rect x="2" y="2" width="44" height="44"/><path d="M10 11v11h27V11M24 7v15M12 29q5 3-1 11m10-13q6 4 1 13m10-13q6 4 1 13"/></svg><div><h1>山河争衡</h1><small id="status">正在连接</small></div></div>
+<div class="panel brand"><svg viewBox="0 0 48 52" aria-hidden="true"><path fill="#ac3725" d="M3 3 44 1 47 48 2 51Z"/><path fill="none" stroke="#ffedbd" stroke-width="1.7" d="M6 6 41 5 43 45 6 47Z"/><path fill="none" stroke="#ffeac1" stroke-width="3.3" d="M12 14v10l24-1V12M24 9v14M14 30q1 6-2 11m11-12 1 12m10-13 2 12"/></svg><div><h1>山河争衡</h1><small id="status">正在连接服务器</small></div><span id="hour">卯时 · 晨曦</span></div>
 <div class="panel" id="stats"><div><small>存活势力</small><b>—</b></div><div><small>部队与工人</small><b>—</b></div><div><small>建筑</small><b>—</b></div><div><small>累计训练</small><b>—</b></div><div><small>战损</small><b>—</b></div></div>
 <nav class="panel" id="actions"><select id="players" aria-label="定位玩家"><option value="0">全图观战</option></select><button id="battle">交战处</button><button id="join" class="primary">加入战局</button></nav>
 </header>
-<nav id="tools" class="panel"><button id="ranks">排行榜</button><button id="all">全图</button><button id="influence" aria-pressed="true" title="实际控制区，斜线表示断供">领土</button><button id="resources" aria-pressed="false">资源</button><button id="more" aria-label="放大">＋</button><button id="less" aria-label="缩小">−</button></nav>
+<nav id="tools" class="panel"><button id="ranks"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 20h18M5 17v-6h3v6m3 0V4h3v13m3 0V8h3v9"/></svg>排行榜</button><button id="all"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 6l7-3 6 3 7-3v15l-7 3-6-3-7 3zM9 3v15m6-12v15"/></svg>全图</button><button id="influence" aria-pressed="true" title="实际控制区，斜线表示断供"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 21V3m0 2q4-3 8 0t8 0v10q-4 3-8 0t-8 0"/></svg>领土</button><button id="resources" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 21Q16 15 18 3M8 17Q1 16 3 10Q8 11 8 17M13 12Q7 10 9 5Q14 6 13 12M12 15Q19 11 21 15Q18 19 12 15"/></svg>资源</button><button id="more" aria-label="放大">＋</button><button id="less" aria-label="缩小">−</button><select id="quality" aria-label="画质" title="画质设置"><option value="auto">自动</option><option value="ultra">极致</option><option value="high">高画质</option><option value="smooth">流畅</option></select></nav>
+<nav id="offline" class="panel" aria-label="本机战局"><small>离线 · <span id="saveState">读取存档</span></small><button id="pause" disabled aria-pressed="false">暂停</button><button id="restart" disabled>重开</button></nav>
 <dialog class="panel" id="career" aria-labelledby="rankTitle">
 <div class="row"><div><h2 id="rankTitle">山河争衡 · 排行榜</h2><small id="eraClock"></small></div><button id="rankClose">关闭</button></div>
 <nav id="rankTabs" aria-label="榜单切换"><button data-view="all" aria-pressed="true">跨局总榜</button><button data-view="current">本局排名</button><button data-view="results">历届纪元</button><button data-view="history">我的历代</button></nav>
@@ -241,7 +381,7 @@ button.primary{background:#b3402d;color:#fff2ca;border-color:#fcaa78;box-shadow:
 <section id="guide" class="panel"><h2>神州战场</h2>
 <div class="fairPlay" id="guideRule"><strong class="goal">{{STRATEGY_GOAL}}</strong>{{FAIR_PLAY}}</div>
 <small>悬停查看地块信息，点击领土放大。深浅双线标出势力边界，斜纹表示断供。</small><small>地图始终朝北。滚轮缩放，左键平移，放大后可点击小地图定位。</small><button id="guideCopy" aria-live="polite" aria-describedby="guideRule">复制 AI 提示词</button><small>发给 AI 生成策略文件，加入战局时上传。</small></section>
-<section id="info" class="panel" hidden><div class="row"><h2 id="name"></h2><button id="edit" class="primary" hidden>上传策略</button></div>
+<section id="info" class="panel" hidden><button id="reportToggle" aria-expanded="true" title="展开或收起军政奏报">军政奏报</button><div class="row"><h2 id="name"></h2><button id="edit" class="primary" hidden>上传策略</button></div>
 <div id="lifeStatus"></div><div id="bounty"></div>
 <div class="spawnRow" id="mySpawn" hidden><label for="editSpawn">出生地偏好</label><button id="editSpawn" aria-haspopup="dialog"></button></div>
 <small id="storageWarning" role="status" hidden>浏览器未能保存玩家身份。刷新或关闭本页后将无法恢复当前势力。</small>
@@ -314,5 +454,15 @@ button.primary{background:#b3402d;color:#fff2ca;border-color:#fcaa78;box-shadow:
 <textarea id="promptText" aria-label="AI 提示词" readonly></textarea>
 <button id="closeCopyHelp" type="button">关闭</button>
 </dialog>
+<script>
+addEventListener('click',event=>{
+  const target=event.target.closest('button,.button,select');
+  if(!target||target.disabled)return;
+  target.classList.remove('ink-flash');
+  void target.offsetWidth;
+  target.classList.add('ink-flash');
+  setTimeout(()=>target.classList.remove('ink-flash'),320);
+},{passive:true});
+</script>
 <script>/*BUNDLE*/</script>
 </html>

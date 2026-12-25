@@ -49,7 +49,7 @@ export function statistics(world,socket){
 
 const snapshots=new WeakMap()
 
-function snapshot(world){
+export function snapshot(world){
   const last=snapshots.get(world)
   if(last?.tick===world.tick)return last
   const available=last?.available??[]
@@ -78,7 +78,7 @@ function snapshot(world){
   return current
 }
 
-function changes(current,previous){
+export function changes(current,previous){
   const key=previous?.tick??-1
   let delta=current.deltas.get(key)
   if(delta)return delta

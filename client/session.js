@@ -3,7 +3,7 @@ const slot=location.pathname
 
 function openDatabase(){
   return new Promise((resolve,reject)=>{
-    const request=indexedDB.open('airts-offline-v4',1)
+    const request=indexedDB.open('airts-offline-main-v4',1)
     request.onupgradeneeded=()=>request.result.createObjectStore('matches')
     request.onerror=()=>reject(request.error)
     request.onsuccess=()=>resolve(request.result)

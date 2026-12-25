@@ -1,14 +1,32 @@
-import {Match} from '../sim/match.js'
+import {World} from '../sim/world.js'
+import {newEra} from '../sim/dynasty.js'
+import {standings} from '../sim/standings.js'
+import example from '../sdk/strategy.json' with {type:'json'}
 import {statistics,snapshot,changes} from '../sim/network.js'
 import {remaining} from '../sim/domain.js'
 import {program,selectPlan} from '../sim/execute.js'
-import {publish} from '../sim/program.js'
+import {publish,Strategies} from '../sim/program.js'
 import {validateSpawnPreference} from '../sim/players.js'
-import {STEP} from '../common.js'
+import {FLAGS,STEP} from '../common.js'
+
+const strategies=new Strategies()
+const sample=program({kind:'rules',code:JSON.stringify(example)})
+
+function loadWorld(data){
+  if(data){
+    data.teams[0].lastSeenAt=Date.now()
+    return new World(data,sample)
+  }
+  const match=new World()
+  const owner=match.join({name:'我的势力',flag:FLAGS[0].name})
+  publish(owner,sample)
+  const populated=new World(match.serialize(),sample)
+  populated.scatterOre()
+  return populated
+}
 
 let world,previous,revision,selected=1,paused=false,timer,deadline
 let pending=false,missed=false
-const destroyed=[]
 
 function save(){
   postMessage({type:'save',data:JSON.stringify({format:4,paused,world:world.serialize()})})
@@ -38,8 +56,7 @@ function frame(force=false){
   }
   const positions=current.coords.slice()
   postMessage({type:'frame',paused,full,roster,focus,stats,capacity:full?current.capacity:0,
-    add,remove,update,land,shots,destroyed,positions,tick:world.tick},[positions.buffer])
-  destroyed.length=0
+    add,remove,update,land,shots,positions,tick:world.tick},[positions.buffer])
   previous=current
   revision=world.revision
   pending=true
@@ -51,7 +68,10 @@ function schedule(){
   if(paused)return
   deadline=Math.max(performance.now(),deadline+STEP)
   timer=setTimeout(()=>{
-    if(world.step())begin(new Match({},world))
+    const era=world.era.number
+    world.teams[0].lastSeenAt=Date.now()
+    world.step(strategies)
+    if(world.era.number!==era)begin(world)
     else{
       frame()
       if(world.tick%20===0)save()
@@ -62,8 +82,6 @@ function schedule(){
 
 function begin(match,stopped=false){
   world=match
-  destroyed.length=0
-  world.onBuildingDestroyed=({id,kind,owner,x,z,staffed})=>destroyed.push({id,kind,owner,x,z,staffed})
   selected=1
   previous=null
   paused=stopped
@@ -78,7 +96,7 @@ function strategy(message){
   if(message.id!==owner.id)throw Error('请先选择我的部队')
   const input=rollback?owner.versions.at(-1):message
   if(!input)throw Error('尚无可回滚版本')
-  const next=program(input,true)
+  const next=program(input)
   if(message.type==='preview'){
     const plan=selectPlan(next,owner,world.tick)
     const name=Object.keys(JSON.parse(next.code).plans)[next.plans.indexOf(plan)]
@@ -96,8 +114,8 @@ self.onmessage=({data:message})=>{
   if(type==='init'){
     try{
       const state=message.data&&JSON.parse(message.data)
-      if(state&&(state.format!==4||state.world?.teams?.length!==15))throw Error('存档版本不匹配')
-      begin(new Match(state?.world),!!state?.paused)
+      if(state&&(state.format!==4||state.world?.teams?.length!==15||state.world.teams[0].bot))throw Error('存档版本不匹配')
+      begin(loadWorld(state?.world),!!state?.paused)
     }catch(error){
       if(!message.data)throw error
       postMessage({type:'badSave',text:error.message})
@@ -115,12 +133,15 @@ self.onmessage=({data:message})=>{
     schedule()
     frame(true)
     save()
-  }else if(type==='restart')begin(new Match({},world))
+  }else if(type==='restart'){
+    newEra(world)
+    begin(loadWorld(world.serialize()))
+  }
   else if(type==='select'){
     if(!Number.isInteger(message.id)||message.id<0||message.id>world.teams.length)return
     selected=message.id
     frame(true)
-  }else if(type==='standings')postMessage({type,...world.rankings()})
+  }else if(type==='standings')postMessage({type,...standings(world,world.teams[0])})
   else if(type==='setSpawnPreference'){
     try{
       const spawnPreference=validateSpawnPreference(message.spawnPreference)

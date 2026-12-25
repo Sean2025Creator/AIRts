@@ -1,4 +1,8 @@
 import {Scene} from './scene.js'
+import {Daylight} from './render/daylight.js'
+import {strength} from './render/legions.js'
+import {prepareIntro} from './render/intro.js'
+import {startOffline} from './session.js'
 import {Minimap} from './minimap.js'
 import {bindStudio,readStrategy} from './studio.js'
 import {bindSpawn} from './spawn.js'
@@ -10,12 +14,13 @@ import {terrain,colors,names,tile} from '../atlas.js'
 const ui=id=>document.getElementById(id)
 const canvas=ui('field')
 const scoreboard=[...document.querySelectorAll('#stats b')]
-const address=LIVE_URL||((location.protocol==='https:'?'wss://':'ws://')+location.host+'/live')
+const address=OFFLINE?'':LIVE_URL||((location.protocol==='https:'?'wss://':'ws://')+location.host+'/live')
 const clientVersion=document.documentElement.dataset.clientVersion
 const key=LIVE_URL?'realms.rts.1.'+address:'realms.rts.1'
 let scene,minimap,socket,own,focus,stats,studio,ranks,players=[],selectedId=null,hover=null
 let openingStrategy,spawnPicker,playerKey=null
-try{playerKey=localStorage.getItem(key)}
+let offlineSend,intro
+if(!OFFLINE)try{playerKey=localStorage.getItem(key)}
 catch{ui('storageHint').hidden=false}
 const encoder=new TextEncoder()
 let sent=0,traffic=0
@@ -67,6 +72,7 @@ function notice(message,hold=false){
   if(!hold)timer=setTimeout(()=>ui('notice').hidden=true,2700)
 }
 function send(type,body={}){
+  if(OFFLINE)return offlineSend?.(type,body)
   if(socket?.readyState!==1)return
   const packet=JSON.stringify({type,...body})
   socket.send(packet)
@@ -179,7 +185,7 @@ function receive(message){
   }else if(message.type==='focus'){
     own=message.own
     mark(ui('join'),own?'我的部队':'加入战局')
-    ui('players').disabled=!!own&&!players[own]?.[6]
+    ui('players').disabled=!OFFLINE&&!!own&&!players[own]?.[6]
     ui('notice').hidden=true
     const changed=focus?.id!==message.id||focus?.life!==message.life
     if(focus?.id===message.id&&changed)selectedId=null
@@ -193,7 +199,7 @@ function receive(message){
     ui('guide').hidden=!!message.id
     if(message.id){
       mark(ui('name'),players[message.id][1]+' · '+players[message.id][5]+(message.id===own?' · 我':''))
-      ui('name').style.color=players[message.id][7]
+      ui('name').style.setProperty('--faction',players[message.id][7])
       if(changed&&selectedId===null&&!players[message.id][6])scene.go(message.spawn,65)
     }
   }else if(message.type==='joinError'){
@@ -227,7 +233,11 @@ function applyFrame(frame){
   scene.diff(frame)
   scene.upload(frame.positions)
   if(hover?.slot!=null&&scene.entities[hover.slot]!==hover)hover=null
-  if(frame.stats)info(frame.stats)
+  if(frame.stats){
+    scene.daylight.sky.time.advance(frame.stats,performance.now(),frame.paused)
+    info(frame.stats)
+  }
+  if(intro&&frame.full){intro();intro=null}
   ui('join').disabled=false
 }
 
@@ -293,6 +303,11 @@ function connect(){
   }
 }
 function bind(){
+  const toggle=ui('reportToggle')
+  toggle.onclick=()=>{
+    toggle.setAttribute('aria-expanded',String(toggle.getAttribute('aria-expanded')!=='true'))
+    if(scene.wide)scene.reset()
+  }
   ranks=bindRanks(ui,send)
   studio=bindStudio(ui,send,notice)
   spawnPicker=bindSpawn(ui,send,notice)
@@ -421,6 +436,14 @@ function bind(){
   canvas.onpointerup=event=>{
     if(drag&&drag.distance<5){
       const item=scene.pick(event.clientX,event.clientY)
+      if(!item&&(scene.overview||scene.span>=440)){
+        const sand=scene.screen(event.clientX,event.clientY,true)
+        if(sand){
+          scene.landscape.poke(sand.x,sand.z,performance.now()*.001,Math.max(14,25*scene.span/innerHeight))
+          drag=null
+          return
+        }
+      }
       hover=null
       selectedId=item?.id&&item.owner?item.id:null
       if(item?.owner&&!own)send('select',{id:item.owner})
@@ -450,7 +473,9 @@ function draw(now){
       const detail=stats?.focus?.details.find(row=>row[0]===item.id)
       const zone=detail&&stats.focus.power.zones[detail[2]]
       const status=item.flags&1?'施工中':item.flags&64?'失控，可接管':item.flags&32?'断供':item.flags&128?'资源枯竭':item.flags&8?'缺电':item.flags&2?'训练中':spec.resource?(item.flags&4?'生产中':'等待工人'):''
-      mark(ui('description'),['耐久 '+item.hp+'/'+spec.hp,status,spec.resource&&detail?'潜在产量 '+(detail[1]??0)+LABELS[spec.resource]+'/5秒':'',zone?'区域供需 '+zone.supply+'/'+zone.demand:'',Math.round(item.x)+' / '+Math.round(item.z)].filter(Boolean).join(' · '))
+      const formation=item.kind==='siege'?'器械 1 辆':STATS[item.kind]&&item.kind!=='worker'?
+        '军阵 '+strength(item.kind,item.hp)+'/'+strength(item.kind,spec.hp):''
+      mark(ui('description'),['耐久 '+item.hp+'/'+spec.hp,formation,status,spec.resource&&detail?'潜在产量 '+(detail[1]??0)+LABELS[spec.resource]+'/5秒':'',zone?'区域供需 '+zone.supply+'/'+zone.demand:'',Math.round(item.x)+' / '+Math.round(item.z)].filter(Boolean).join(' · '))
     }else if(!item.owner&&BLUEPRINT[item.kind]){
       mark(ui('object'),'无主废墟 · '+TITLES[item.kind])
       mark(ui('description'),'工程兵可接管 · 耐久 '+item.hp)
@@ -470,8 +495,9 @@ function draw(now){
     traffic+=bytes+sent
     const speed=amount=>(amount*1000/duration/1024).toFixed(2)
     const usage=traffic>1048576?(traffic/1048576).toFixed(2)+' MiB':(traffic/1024).toFixed(1)+' KiB'
-    mark(ui('telemetry'),Math.round(frames*1000/duration)+' FPS · ↓ '+speed(bytes)+' ↑ '+speed(sent)+' KiB/s · 合计 '+usage)
-    ui('telemetry').title='当前页面的 WebSocket 消息体流量，箭头分别表示下行与上行'
+    if(OFFLINE)mark(ui('telemetry'),Math.round(frames*1000/duration)+' FPS · '+(stats?.tick??0)+' 轮')
+    else mark(ui('telemetry'),Math.round(frames*1000/duration)+' FPS · ↓ '+speed(bytes)+' ↑ '+speed(sent)+' KiB/s · 合计 '+usage)
+    if(!OFFLINE)ui('telemetry').title='当前页面的 WebSocket 消息体流量，箭头分别表示下行与上行'
     frames=bytes=sent=0
     since=now
   }
@@ -479,9 +505,12 @@ function draw(now){
 }
 
 try{
-  scene=new Scene(canvas)
+  scene=new Scene(canvas,Daylight)
   minimap=new Minimap(ui('minimap'),scene)
   bind()
-  connect()
+  if(OFFLINE){
+    if(!matchMedia('(prefers-reduced-motion: reduce)').matches)intro=prepareIntro()
+    offlineSend=startOffline(applyFrame,receive,notice)
+  }else connect()
   requestAnimationFrame(draw)
 }catch(error){notice('无法启动 · '+error.message,true);console.error(error)}

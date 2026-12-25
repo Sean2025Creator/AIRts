@@ -6,6 +6,7 @@ const movement=`
 attribute vec3 motion;
 uniform float motionTime;
 uniform float windStrength;
+uniform vec3 viewer;
 
 void animatePart(inout vec3 point,inout vec3 facing){
   if(motion.x==0.)return;
@@ -13,11 +14,17 @@ void animatePart(inout vec3 point,inout vec3 facing){
   float phase=dot(origin,vec2(.17,.11));
   float angle=0.;
   if(motion.x==${Part.sail}.||motion.x==${Part.wheel}.){
-    angle=phase+motionTime*(motion.x==${Part.sail}. ? -.94 : .62);
+    float speed=motion.x==${Part.sail}. ? -.58 : .78;
+    angle=phase+motionTime*speed+.035*sin(motionTime*1.7+phase);
   }else{
     if(windStrength==0.)return;
     float gust=windStrength*(.72*sin(motionTime*1.92-phase)+.38*sin(motionTime*3.1-phase*2.7));
     if(motion.x==${Part.tree}.){
+      vec3 distanceToEye=viewer-instanceMatrix[3].xyz;
+      float clearView=(1.-smoothstep(6.,14.,distanceToEye.z))*
+        (1.-smoothstep(4.,11.,abs(distanceToEye.x)))*
+        (1.-smoothstep(6.,12.,distanceToEye.y));
+      point*=1.-clearView*.84;
       float height=max(0.,point.y-.26);
       point.xz+=vec2(.023,.012)*height*height*gust;
       facing.y-=height*gust*dot(facing.xz,vec2(.046,.024));
@@ -53,6 +60,7 @@ void animatePart(inout vec3 point,inout vec3 facing){
 
 export class Motion {
   constructor(){
+    this.viewer={value:new Three.Vector3()}
     this.time={value:0}
     this.strength={value:0}
     this.buildings=new Three.MeshLambertMaterial({vertexColors:true,side:Three.DoubleSide})
@@ -60,6 +68,7 @@ export class Motion {
     this.depth=new Three.MeshDepthMaterial({depthPacking:Three.RGBADepthPacking})
     for(const material of [this.buildings,this.plants,this.depth]){
       material.onBeforeCompile=shader=>{
+        shader.uniforms.viewer=this.viewer
         shader.uniforms.motionTime=this.time
         shader.uniforms.windStrength=this.strength
         shader.vertexShader=movement+'\n'+shader.vertexShader

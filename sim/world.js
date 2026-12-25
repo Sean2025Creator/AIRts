@@ -1,5 +1,4 @@
 import {program} from './execute.js'
-import {randomBytes} from 'node:crypto'
 import {STATS,BLUEPRINT,TYPES,generator,square,STOCK,HARVEST_LIMIT,FLAGS} from '../common.js'
 import {tile,terrain,nearby,centers,walk,isSpawnTarget} from '../atlas.js'
 import {Grid,Routes} from './terrain.js'
@@ -29,7 +28,7 @@ export class World {
   constructor(save={},botProgram=null){
     this.botProgram=botProgram
     this.tick=save.tick??0
-    this.seed=save.seed??randomBytes(4).readUInt32LE()
+    this.seed=save.seed??crypto.getRandomValues(new Uint32Array(1))[0]
     this.next=save.next??1
     this.teams=save.teams??[]
     this.era=save.era??{number:1,start:0,leader:0}
@@ -149,7 +148,7 @@ export class World {
   register(identity,bot){
     const id=this.teams.length+1
     const profile=validateIdentity(identity,this.teams)
-    const team={id,key:bot?null:randomBytes(24).toString('hex'),bot,...profile,
+    const team={id,key:bot?null:Array.from(crypto.getRandomValues(new Uint8Array(24)),byte=>byte.toString(16).padStart(2,'0')).join(''),bot,...profile,
       log:[],program:null,versions:[],version:0,spawn:{x:512,z:376}}
     initRecord(team,false)
     resetArmy(team,this.tick)

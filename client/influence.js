@@ -2,6 +2,7 @@ import * as Three from 'three'
 import {columns,rows} from '../land.js'
 import {terrain,colors,size} from '../atlas.js'
 import {HARVEST_STAGES} from '../common.js'
+import {TerritoryWash,washShader} from './render/territory.js'
 
 const fieldShader=`
 uniform sampler2D provinces;
@@ -9,8 +10,10 @@ uniform sampler2D resources;
 uniform bool showInfluence;
 uniform bool showResources;
 uniform float overview;
+uniform float paperDusk;
 uniform float density;
 varying vec2 groundPoint;
+${washShader}
 vec4 sampleLand(vec2 cell){
   return texelFetch(provinces,clamp(ivec2(cell),ivec2(0),ivec2(127,93)),0);
 }
@@ -22,11 +25,19 @@ vec3 markTerritory(vec3 base){
   vec4 state=sampleLand(cell);
   float owner=abs(state.a);
   float light=clamp(dot(base,vec3(.21,.72,.07)),0.,1.);
-  bool river=base.b>base.r*1.6;
-  if(showInfluence&&!showResources){
-    vec3 neutral=vec3(.165,.19,.193)*(.38+1.06*light);
-    base=mix(base,neutral,mix(.88,.96,overview));
-    if(river)base=vec3(.046,.18,.24)*(.62+.72*light);
+  if(overview>0.&&!showResources){
+    float fiber=paperFibers(groundPoint*.2);
+    float hill=smoothstep(7.,27.,stonePoint.y+fiber*2.);
+    float flank=clamp(.6*facingAxis.x+.9*facingAxis.z,0.,1.);
+    float line=abs(fract(stonePoint.y*.145+fiber*.08)-.5);
+    float contour=(1.-smoothstep(.0,.105,line))*smoothstep(6.,19.,stonePoint.y);
+    vec3 rice=vec3(.63,.464,.248)+.064*(fiber-.5);
+    vec3 forest=mix(vec3(.35,.39,.217),vec3(.53,.477,.244),paperFibers(pos*.34));
+    vec3 chart=mix(rice,forest,.34+.29*paperFibers(pos*.49));
+    chart=mix(chart,vec3(.21,.32,.29),hill*(.33+.57*flank));
+    chart*=(1.-.32*contour-.14*flank)*(1.-.32*paperDusk);
+    base=mix(base,chart,overview);
+    light=mix(light,.66,overview);
   }
   if(showResources){
     vec4 deposit=texelFetch(resources,ivec2(cell),0);
@@ -40,7 +51,8 @@ vec3 markTerritory(vec3 base){
     }
     if(min(local.x,local.y)<.028)base*=.68;
   }
-  if(!showInfluence||owner<1.)return base;
+  if(!showInfluence)return base;
+  if(owner<1.)return showResources?base:wetColor(base,base,vec3(.19,.23,.24),pos,light);
   vec2 edge=min(local,1.-local)/footprint;
   vec2 side=step(vec2(.5),local)*2.-1.;
   bool edgeX=owner!=abs(sampleLand(cell+vec2(side.x,0.)).a);
@@ -48,22 +60,23 @@ vec3 markTerritory(vec3 base){
   float border=min(edgeX?edge.x:100.,edgeZ?edge.y:100.);
   vec3 pigment=max(vec3(.008),state.rgb*1.12-vec3(.062));
   vec3 relief=pigment*mix(.35+.69*light,.80+.26*light,overview);
-  vec3 painted=mix(base,relief,showResources?.13:mix(.84,.96,overview));
-  if(river&&!showResources)painted=mix(painted,base,.52);
+  vec3 painted=mix(base,relief*(1.-.16*overview*paperDusk),showResources?.13:mix(.115,.64,overview));
   if(state.a<0.){
     float stripe=step(.55,fract((gl_FragCoord.x+gl_FragCoord.y)/(8.*density)));
     painted*=.48+.46*stripe;
   }
-  float width=min(3.1,.38/max(footprint.x,footprint.y));
-  vec3 trim=mix(pigment,vec3(1.),.68);
+  if(!showResources)painted=wetColor(base,painted,pigment,pos,light);
+  float width=min(mix(1.55,2.65,overview),.4/max(footprint.x,footprint.y));
+  vec3 trim=mix(pigment,vec3(1.,.86,.57),.38+.11*overview);
   if(showResources)painted=mix(pigment,painted,smoothstep(width,width+4.,border));
   painted=mix(painted,trim,1.-smoothstep(width-.65,width+.3,border));
-  return mix(vec3(.005,.012,.016),painted,smoothstep(.29,.65,border/width));
+  return mix(vec3(.009,.006,.004),painted,smoothstep(.28,.81,border/width));
 }
 `
 
 export class Influence {
   constructor(){
+    this.wash=new TerritoryWash()
     this.data=new Float32Array(size*4)
     const resources=new Uint8Array(size*4)
     for(const [index,kind] of terrain.entries()){
@@ -72,6 +85,7 @@ export class Influence {
     }
     this.owners=new Int32Array(size)
     this.uniforms={
+      ...this.wash.uniforms,paperDusk:{value:0},
       provinces:{value:new Three.DataTexture(this.data,columns,rows,Three.RGBAFormat,Three.FloatType)},
       resources:{value:new Three.DataTexture(resources,columns,rows)},
       showInfluence:{value:true},showResources:{value:false},
@@ -103,10 +117,12 @@ export class Influence {
   }
   update({overlay,changes},palette){
     if(overlay){
+      this.wash.reset()
       this.owners.fill(0)
       this.data.fill(0)
       for(let index=0;index<overlay.length;index+=2)this.apply(overlay[index],overlay[index+1],palette)
     }
+    if(changes)this.wash.expand(changes,this.owners,this.data)
     if(changes)for(let index=0;index<changes.length;index+=2)this.apply(changes[index],changes[index+1],palette)
     this.uniforms.provinces.value.needsUpdate=true
   }

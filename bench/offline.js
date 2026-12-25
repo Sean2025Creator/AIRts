@@ -1,13 +1,6 @@
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {Match,score} from '../sim/match.js'
-import {program,selectPlan} from '../sim/execute.js'
-import {remaining} from '../sim/domain.js'
-import {regenerate} from '../sim/economy.js'
-import {publish} from '../sim/program.js'
-import {STATS} from '../common.js'
-
-const html=readFileSync(new URL('../index.html',import.meta.url),'utf8')
+const html=readFileSync(new URL('../index.offline.html',import.meta.url),'utf8')
 assert.ok((html.match(/data:image\/webp;base64,/g)??[]).length>=4)
 assert.match(html,/data-client-version="4-offline"/)
 assert.doesNotMatch(html,/wss?:\/\/|new WebSocket|<script[^>]*\bsrc=/)
@@ -15,84 +8,54 @@ const example=JSON.parse(readFileSync(new URL('../sdk/strategy.json',import.meta
 const downloads=[...html.matchAll(/data:application\/json;base64,([^"]*)/g)]
 assert.equal(downloads.length,2)
 for(const download of downloads)assert.deepEqual(JSON.parse(Buffer.from(download[1],'base64')),example)
-const compiled=spec=>program({kind:'rules',code:JSON.stringify(spec)},true)
-for(const plan of [{expand:['hq']},{expand:Array(33).fill('farm')},{diplomacy:'balance'},{rally:'support'}]){
-  assert.throws(()=>compiled({...example,plans:{...example.plans,grow:plan}}))
+const code=JSON.stringify(example)
+const messages=[]
+globalThis.self=globalThis
+globalThis.postMessage=message=>messages.push(structuredClone(message))
+await import('../client/worker.js')
+
+function send(type,payload={}){
+  messages.length=0
+  self.onmessage({data:{type,...payload}})
+  return Object.fromEntries(messages.map(message=>[message.type,message]))
 }
-assert.throws(()=>compiled({...example,rules:[{when:{exile:true},then:'grow'}]}))
-const game=new Match({seed:3412})
-const destroyedBuildings=new Set()
-game.onBuildingDestroyed=building=>{
-  assert.equal(building.hp,0)
-  assert.ok(!building.left&&building.owner)
-  assert.ok(!destroyedBuildings.has(building.id))
-  destroyedBuildings.add(building.id)
-}
-assert.equal(game.teams.length,15)
-assert.equal(new Set(game.teams.map(team=>team.nation)).size,15)
-assert.equal(game.teams.filter(team=>team.bot).length,14)
-const owner=game.teams[0]
-assert.deepEqual([owner.wood,owner.coin,owner.shieldUntil],[150,110,300])
-assert.deepEqual(selectPlan(owner.program,owner,0),example.plans.grow)
-const replacement=compiled({...example,default:'raid'})
-publish(owner,replacement)
-assert.equal(selectPlan(owner.program,owner,0).attack,'nearest')
-publish(owner,program(owner.versions.at(-1),true),true)
-assert.equal(owner.version,3)
-assert.deepEqual(selectPlan(owner.program,owner,0),example.plans.grow)
-let concurrent=0
-const orders=new Set()
-for(let tick=0;tick<1600;tick++){
-  assert.equal(game.step(),false)
-  if(game.order)orders.add(game.order)
-  concurrent=Math.max(concurrent,...game.teams.map(team=>team.buildings.filter(item=>item.left).length))
-}
-assert.equal(concurrent,3)
-assert.equal(orders.size,3)
-assert.ok(game.stats.trained>0&&game.stats.built>0&&game.stats.kills>0&&game.stats.razed>0)
-assert.ok(destroyedBuildings.size>0&&destroyedBuildings.size<=game.stats.razed)
-assert.ok(!('onBuildingDestroyed' in game.serialize()))
-assert.ok(game.teams.some(team=>team.eliminated))
-const restored=new Match(JSON.parse(JSON.stringify(game.serialize())))
-assert.equal(restored.tick,game.tick)
-assert.equal(restored.teams[0].version,3)
-assert.deepEqual(restored.rankings(),game.rankings())
-restored.step()
-const end=new Match({seed:47})
-const first=end.teams[0],second=end.teams[1]
-end.recruit(first,'guard',first.spawn)
-const guard=first.units.at(-1)
-guard.hp=8
-end.rewardKill(first,first.spawn)
-assert.equal(guard.hp,Math.min(28,STATS.guard.hp))
-assert.equal(first.siegeUntil,200)
-assert.equal(first.round.bounty,40)
-second.buildings=[{kind:'town',hp:10,left:0}]
-for(const team of end.teams.slice(2)){
-  team.buildings=[]
-  team.lastHitBy=first.id
-}
-end.eliminate()
-assert.equal(second.eliminated,false)
-second.buildings[0].left=1
-second.lastHitBy=first.id
-end.eliminate()
-assert.equal(second.eliminated,true)
-assert.equal(score(first),first.linked+14*150)
-assert.equal(end.settle(),false)
-end.tick=599
-assert.equal(end.settle(),false)
-end.tick=600
-assert.ok(end.settle())
-const next=new Match({seed:51},end)
-assert.equal(next.era.number,2)
-assert.equal(next.teams[0].career.wins,1)
-assert.equal(next.teams.filter(team=>!team.eliminated).length,15)
-for(const count of [0,15,30,45,60]){
-  next.wear[1]=count
-  assert.equal(remaining(next,1),4-count/15)
-}
-next.tick=599
-regenerate(next)
-assert.equal(next.wear[1],48)
-console.log('离线战场通过 · 15 方、策略切换、扩建、军需、交战、保存恢复、资源衰减、淘汰和换局')
+
+const {frame:initial}=send('init')
+assert.equal(initial.roster.list.length,15)
+assert.equal(initial.roster.list.filter(row=>row[4]).length,14)
+assert.equal(initial.focus.own,1)
+assert.equal(initial.stats.focus.version,1)
+assert.equal(initial.full,true)
+assert.equal(send('pause').frame.paused,true)
+const input={id:1,kind:'rules',code}
+assert.match(send('preview',input).feedback.text,/命中计划/)
+assert.equal(send('publish',input).frame.stats.focus.version,2)
+assert.equal(send('undo',{id:1}).frame.stats.focus.version,3)
+assert.equal(send('select',{id:2}).frame.focus.editable,false)
+assert.equal(send('select',{id:1}).frame.focus.editable,true)
+assert.equal(send('standings').standings.current.length,15)
+const state=JSON.parse(send('save').save.data)
+state.world.teams[0].lastSeenAt=0
+const restored=send('init',{data:JSON.stringify(state)}).frame
+assert.equal(restored.paused,true)
+assert.equal(restored.stats.focus.version,3)
+assert.equal(restored.stats.players,15)
+assert.deepEqual(restored.positions,initial.positions)
+const restarted=send('restart').frame
+assert.equal(restarted.stats.era,initial.stats.era+1)
+assert.equal(restarted.stats.focus.version,3)
+assert.equal(restarted.stats.players,15)
+send('ready')
+await new Promise((resolve,reject)=>{
+  const timeout=setTimeout(()=>reject(Error('未收到离线增量帧')),5000)
+  globalThis.postMessage=message=>{
+    if(message.type!=='frame')return
+    clearTimeout(timeout)
+    resolve(message)
+  }
+}).then(frame=>{
+  assert.equal(frame.full,false)
+  assert.ok(frame.tick>restarted.tick)
+})
+send('pause')
+console.log('离线战场通过 · 15 方、策略演练与回滚、观战、暂停读档、换局与增量同步')
