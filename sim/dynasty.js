@@ -1,4 +1,5 @@
-import {BLUEPRINT,STOCK} from '../common.js'
+import {BLUEPRINT,STOCK,atBuildingLimit} from '../common.js'
+import {tile} from '../atlas.js'
 import {randomHome} from './terrain.js'
 import {recordLife,rules,chronicle} from './standings.js'
 import {resetFront} from './front.js'
@@ -10,6 +11,10 @@ export function resetArmy(team,tick){
     harvested:0,mined:0,kills:0,trained:0,runs:0,eliminated:true,maintenance:0,defenseCost:0,
     shieldUntil:0,peak:0,born:tick,arrears:0})
   delete team.lastHitBy
+  delete team.annexed
+  delete team.beast
+  delete team.intel
+  delete team.strategyState
   delete team.eliminatedBy
   delete team.waiting
   delete team.siteCache
@@ -73,23 +78,58 @@ export function expirePlayers(world,now=Date.now()){
   return changed
 }
 
+const survives=team=>team.buildings.some(item=>item.hp&&!item.left&&BLUEPRINT[item.kind].root)
+
+function annex(world,team,victor,breach){
+  const count=world.domain.annex(team,victor)
+  const {x,z}=breach
+  victor.buildings.push({id:world.next++,kind:'camp',owner:victor.id,x,z,hp:BLUEPRINT.camp.hp,left:0,queue:0,ready:0})
+  const civilian=[]
+  for(const item of team.buildings){
+    if(!item.hp||item.left)continue
+    const spec=BLUEPRINT[item.kind]
+    if(item.kind==='camp'||item.kind==='outpost'||item.kind==='fort'){
+      if(item.kind!=='camp'&&atBuildingLimit(victor))world.abandon(item)
+      else victor.buildings.push({id:item.id,kind:item.kind,owner:victor.id,x:item.x,z:item.z,hp:item.hp,left:0,queue:0,ready:0})
+    }else if(spec.resource||spec.beds||spec.power>0) civilian.push(item)
+    else world.abandon(item)
+  }
+  for(const item of civilian){
+    if(atBuildingLimit(victor))world.abandon(item)
+    else victor.buildings.push({id:item.id,kind:item.kind,owner:victor.id,x:item.x,z:item.z,hp:item.hp,left:0,queue:0,ready:0,
+      recoverAt:world.tick+rules.recovery})
+  }
+  const message=victor.name+' 攻灭 '+team.name+'，尽收其疆土，新增领土 '+count+' 格'
+  chronicle(world,message,{victor:victor.id,loser:team.id,center:tile(breach),count})
+  world.record(victor,message)
+}
+
 function eliminate(world,team){
   recordLife(world,team,'失去全部补给中心')
   team.round.kills+=team.kills
   team.kills=0
   team.eliminated=true
-  team.eliminatedBy=team.lastHitBy
-  const victor=world.teams[team.lastHitBy-1]
+  const breach=world.breaches.get(team.id)
+  team.eliminatedBy=breach?.owner
+  const victor=world.teams[team.eliminatedBy-1]
   if(victor){
     victor.round.conquests=(victor.round.conquests??0)+1
-    if(!victor.eliminated)award(victor,'conquest')
   }
-  chronicle(world,victor?victor.name+' 淘汰了 '+team.name:team.name+' 已淘汰')
+  if(victor&&!victor.eliminated&&survives(victor)){
+    award(victor,'conquest')
+    annex(world,team,victor,breach)
+  }else{
+    chronicle(world,victor?victor.name+' 淘汰了 '+team.name:team.name+' 已淘汰')
+    for(const item of team.buildings)world.abandon(item)
+  }
   team.shieldUntil=0
-  for(const item of team.buildings)world.abandon(item)
+  delete team.annexed
   team.buildings=[]
   team.units=[]
+  delete team.beast
   team.memory={}
+  delete team.intel
+  delete team.strategyState
   team.flow={}
   team.population=team.maintenance=0
   team.debt=false
@@ -112,8 +152,15 @@ export function advanceLives(world){
   }
   for(const team of world.teams){
     if(team.eliminated)continue
-    if(!team.buildings.some(item=>item.hp&&!item.left&&BLUEPRINT[item.kind].root))eliminate(world,team)
+    if(team.beast?.expires<=tick&&!team.beast.fallen){
+      team.units=team.units.filter(unit=>unit.id!==team.beast.id)
+      team.beast.fallen=true
+      world.record(team,'提前觉醒的撼岳兽耗尽寿命')
+      chronicle(world,team.name+' 的撼岳兽耗尽寿命')
+    }
+    if(!survives(team))eliminate(world,team)
   }
+  world.breaches.clear()
 }
 
 export function nextInLine(world){

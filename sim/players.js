@@ -1,4 +1,4 @@
-import {FLAGS,TYPES,CONSTRUCTIBLE,BUILDINGS,GROUP_MODES} from '../common.js'
+import {FLAGS,TYPES,TRAINABLE,CONSTRUCTIBLE,BUILDINGS,GROUP_MODES} from '../common.js'
 import {isSpawnTarget} from '../atlas.js'
 
 export function validateSpawnPreference(value){
@@ -31,7 +31,7 @@ export function sanitize(raw){
   }
   if(raw.train!=null){
     const list=Array.isArray(raw.train)?raw.train:[raw.train]
-    if(list.length>8||list.some(kind=>!TYPES.includes(kind)))throw Error('造兵类型无效')
+    if(list.length>8||list.some(kind=>!TRAINABLE.includes(kind)))throw Error('造兵类型无效')
     output.train=list
   }
   for(const field of ['build','rally']){

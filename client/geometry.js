@@ -35,13 +35,14 @@ export function building(kind){
 
 export function soldier(kind){
   const {box:block,add,finish}=workshop({unit:true})
-  const infantry=kind!=='rider'&&kind!=='siege'
+  const infantry=kind!=='rider'&&kind!=='siege'&&kind!=='beast'
   function box(color,east,height,south,width,tall,depth,roll,part){
     if(infantry&&part==null&&height>=1.82)part=joint.helmet
     if(infantry&&part==null&&east<-.58&&south>.2)part=joint.shield
     block(color,east,height,south,width,tall,depth,roll,part)
   }
   equip(kind,box,joint)
+  if(kind==='beast')return finish()
   const dark='#283439',trim='#e9b251',skin='#ffd8a1'
   if(kind==='rider'){
     for(const side of [-1,1])for(const end of [-1,1])box('#643928',.32*side,.46,.59*end,.24,1.08,.25,0,side*end*(end>0?joint.foreleg:joint.hindleg))

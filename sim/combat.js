@@ -1,6 +1,9 @@
-import {STATS,BLUEPRINT,TITLES,BOUNTIES,square} from '../common.js'
+import {STATS,BLUEPRINT,TITLES,BOUNTIES,BEAST,square,atBuildingLimit} from '../common.js'
+import {chronicle} from './standings.js'
 import {terrain,tile,occupied} from '../atlas.js'
 import {award} from './economy.js'
+import {enemyOf,homeOf} from './intelligence.js'
+import {dispatch,targetPoint} from './orders.js'
 
 const stats=item=>STATS[item.kind]??BLUEPRINT[item.kind]
 const ranged=item=>stats(item).range>=10
@@ -26,6 +29,7 @@ function maintain(world,team,unit,order){
   if(!target||(!capture&&team.wood<1))return false
   if(square(unit,target)>25)world.routes.move(unit,target,.68)
   else if(capture){
+    if(target.kind!=='camp'&&atBuildingLimit(team))return false
     const prior=world.teams[target.owner-1]
     if(prior){
       if(prior.shieldUntil>world.tick||team.id===prior.id)return false
@@ -48,48 +52,39 @@ function maintain(world,team,unit,order){
   }
   return true
 }
-function resolveEnemy(world,team,attack){
-  if(typeof attack!=='string')return team.id===attack?null:world.teams[attack-1]
-  let best,score=Infinity
-  for(const other of world.teams){
-    if(other.eliminated||other.shieldUntil>world.tick||team.id===other.id)continue
-    const target=other.buildings[0]??other.units[0]
-    if(!target)continue
-    const value=attack==='weakest'?other.units.length:square(team.spawn,target)
-    if(value<score){best=other;score=value}
-  }
-  return best
-}
 export function march(world,team,plan){
-  const enemy=resolveEnemy(world,team,plan.attack)
-  const rally=typeof plan.rally==='string'?world.front.points[plan.rally==='west'?0:plan.rally==='east'?1:-1]:plan.rally
-  if(team.shieldUntil>world.tick&&(enemy||plan.groups?.some(order=>['raid','attack','capture'].includes(order.mode)))){
+  const home=homeOf(team)
+  const enemy=enemyOf(world,team,plan.attack)
+  const rally=plan.rally&&targetPoint(world,team,plan.rally,enemy??enemyOf(world,team,plan.focus),home)
+  const orders=plan.groups?.length||plan.retreatHp?dispatch(world,team,plan,home):null
+  if(team.shieldUntil>world.tick&&(enemy||orders&&Array.from(orders.values()).some(order=>['raid','attack','capture'].includes(order.mode)))){
     team.shieldUntil=0
     world.record(team,'主动出击，解除保护')
   }
-  const orders=new Map()
-  for(const order of plan.groups??[]){
-    if(!occupied(order))continue
-    for(const id of order.ids)orders.set(id,order)
-  }
-  const home=team.buildings.find(item=>BLUEPRINT[item.kind].root)??team.buildings[0]??team.spawn
   const danger=nearest(world,{...home,owner:team.id,kind:'hq'},28,other=>STATS[other.kind]?.damage)
   const objective=enemy&&enemy!==team?((plan.priority&&(
     enemy.buildings.find(item=>item.kind===plan.priority)??enemy.units.find(item=>item.kind===plan.priority)??
     (plan.priority==='hq'?enemy.buildings.find(item=>item.kind==='town'):null)
   ))??enemy.buildings[0]??enemy.units[0]):null
-  let dispatched=0
+  let dispatched=0,send=plan.send??Infinity
+  if(objective&&(plan.reserve||plan.sendPercent!=null)){
+    let available=0
+    for(const unit of team.units)if(unit.kind!=='worker'&&unit.task!==3&&!orders?.has(unit.id))available++
+    send=Math.min(send,available-(plan.reserve??0),Math.floor(available*(plan.sendPercent??100)/100))
+  }
   for(const unit of team.units){
-    if(unit.kind==='worker'||unit.task===3)continue
-    const order=orders.get(unit.id)
+    if(unit.kind==='worker'||unit.task===3||unit.stunnedUntil>world.tick)continue
+    const order=orders?.get(unit.id)
     if((!order||['repair','capture'].includes(order.mode))&&maintain(world,team,unit,order))continue
     const spec=stats(unit)
-    const sent=!order&&objective&&dispatched++<(plan.send??Infinity)
+    const sent=!order&&objective&&dispatched++<send
     const candidate=order?.target&&world.byId.get(order.target)
     const priority=candidate&&team.id!==candidate.owner?candidate:null
     unit.target=priority?.id??(sent?objective.id:0)
-    const local=order?.mode==='move'?null:nearest(world,unit,Math.max(spec.range,order?.mode==='hold'?9:14))
-    const goal=(order?.mode==='raid'&&priority)||local||priority||(sent?objective:!order&&danger)
+    const direct=priority&&(order.mode==='raid'||order.mode==='defend')
+    const local=direct||order?.mode==='move'||order?.mode==='defend'&&square(unit,order)>32**2?
+      null:nearest(world,unit,Math.max(spec.range,order?.mode==='hold'?9:14))
+    const goal=(direct&&priority)||local||priority||(sent?objective:!order&&danger)
     let dest=goal
     unit.task=goal?4:5
     if(!goal){
@@ -102,6 +97,17 @@ export function march(world,team,plan){
       dest=occupied(offset)?offset:anchor
     }
     let speed=spec.speed/10
+    if(unit.kind==='beast'){
+      if(team.beast?.exhaustAt<=world.tick)speed*=.5
+      else if(goal){
+        const distance=square(unit,goal)
+        if(distance>=8**2&&distance<=18**2&&!(unit.chargeReady>world.tick)){
+          unit.chargeUntil=world.tick+15
+          unit.chargeReady=world.tick+80
+        }
+        if(unit.chargeUntil>world.tick)speed*=2.5
+      }
+    }
     if(unit.kind==='rider')world.grid.visit(unit,6,item=>{if(item.kind==='stakes'&&!item.left&&team.id!==item.owner)speed*=.2},team.id)
     if(square(unit,dest)>(goal?(spec.range-.35)**2:1)&&unit.windup==null)world.routes.move(unit,dest,speed,world.order==='march'?1.75:1)
     if(!unit.windup){
@@ -115,21 +121,58 @@ export function march(world,team,plan){
   }
 }
 
+function sweep(world,beast,target,multiplier,addHit,stunned){
+  const stomp=!(beast.stompReady>world.tick)
+  if(stomp)beast.stompReady=world.tick+BEAST.stomp
+  const origin=tile(beast)
+  world.grid.visit(beast,stomp?BEAST.radius:STATS.beast.range,other=>{
+    if(!other.owner||!other.hp||!STATS[other.kind]||world.teams[other.owner-1].shieldUntil>world.tick||
+      !world.routes.canStep(origin,tile(other),beast.owner))return
+    if(!stomp){
+      if(other===target)return
+      const dot=(target.x-beast.x)*(other.x-beast.x)+(target.z-beast.z)*(other.z-beast.z)
+      if(dot<0)return
+    }
+    if(stomp&&other.kind!=='beast')stunned.push(other)
+    addHit(other,(stomp?68:44)*multiplier,beast.owner,beast.id)
+  },beast.owner)
+}
+
 export function combat(world){
+  world.breaches.clear()
   const hits=new Map()
+  const stunned=[]
   const lookup=world.byId
   world.shots=[]
-  const addHit=(target,damage,owner)=>{
+  const addHit=(target,damage,owner,source)=>{
     if(!target?.hp||owner===target.owner||world.teams[target.owner-1]?.shieldUntil>world.tick)return
-    const hit=hits.get(target)??{damage:0,owner}
+    if(BLUEPRINT[target.kind]?.root){
+      const beast=world.teams[target.owner-1]?.beast
+      if(beast?.core===target.id&&beast.guardUntil>world.tick){
+        const guardian=lookup.get(beast.id)
+        if(guardian?.hp&&square(guardian,target)<=18**2){
+          const absorbed=Math.min(damage,guardian.hp-(hits.get(guardian)?.damage??0))
+          if(absorbed>0){
+            addHit(guardian,absorbed,owner,source)
+            damage-=absorbed
+            if(damage<=0)return
+          }
+        }
+      }
+    }
+    const hit=hits.get(target)??{damage:0,owner,source}
     if(hit.damage>=target.hp)return
     hit.owner=owner
+    hit.source=source
     hit.damage+=Math.ceil(damage)
     hits.set(target,hit)
+    if(hit.damage>=target.hp&&BLUEPRINT[target.kind]?.root&&!target.left){
+      world.breaches.set(target.owner,{owner,x:target.x,z:target.z})
+    }
   }
   for(const item of world.entities){
     const spec=stats(item)
-    if(!item.hp||item.left||item.abandoned||item.offline||!spec.damage||item.ready>world.tick||world.teams[item.owner-1].shieldUntil>world.tick)continue
+    if(!item.hp||item.left||item.abandoned||item.offline||!spec.damage||item.ready>world.tick||item.stunnedUntil>world.tick||world.teams[item.owner-1].shieldUntil>world.tick)continue
     if(!item.windup){
       const preferred=lookup.get(item.target)
       const target=preferred&&item.owner!==preferred.owner&&square(item,preferred)<=spec.range**2?preferred:nearest(world,item,spec.range)
@@ -153,32 +196,65 @@ export function combat(world){
       const bonus=world.teams[item.owner-1].round.siegeUntil>world.tick?BOUNTIES.kill.siege:0
       damage*=order+bonus
     }
-    if(world.teams[item.owner-1].debt)damage*=.6
+    const team=world.teams[item.owner-1]
+    let multiplier=team.debt ? .6 : 1
+    if(item.kind==='beast'){
+      if(team.hunger)multiplier*=.5
+      if(team.beast?.exhaustAt<=world.tick)multiplier*=.5
+      else if(item.hp*10<spec.hp*3)multiplier*=1.5
+      if(item.chargeUntil>world.tick){
+        damage*=2
+        delete item.chargeUntil
+      }
+      sweep(world,item,target,multiplier,addHit,stunned)
+    }
+    damage*=multiplier
     world.battle={x:target.x,z:target.z}
     world.shots.push([item.id,target.id])
     if(ranged(item)){
       const delay=Math.ceil(Math.sqrt(square(item,target))/(spec.demolition?2.6:5))
-      world.projectiles.push({id:target.id,x:target.x,z:target.z,owner:item.owner,damage,at:world.tick+delay,
+      world.projectiles.push({id:target.id,x:target.x,z:target.z,owner:item.owner,source:item.id,damage,at:world.tick+delay,
         splash:!!spec.demolition})
-    }else addHit(target,damage,item.owner)
+    }else addHit(target,damage,item.owner,item.id)
+  }
+  for(const unit of stunned){
+    unit.stunnedUntil=world.tick+11
+    delete unit.windup
   }
   world.projectiles=world.projectiles.filter(shot=>{
     if(shot.at>world.tick)return true
     const victim=lookup.get(shot.id)
-    if(victim&&square(shot,victim)<(shot.splash?25:12))addHit(victim,shot.damage,shot.owner)
-    if(shot.splash)world.grid.visit(shot,5,other=>{if(other!==victim)addHit(other,BLUEPRINT[other.kind]?25:12,shot.owner)})
+    if(victim&&square(shot,victim)<(shot.splash?25:12))addHit(victim,shot.damage,shot.owner,shot.source)
+    if(shot.splash)world.grid.visit(shot,5,other=>{if(other!==victim)addHit(other,BLUEPRINT[other.kind]?25:12,shot.owner,shot.source)})
     return false
   })
   const kills=[]
   for(const [victim,hit] of hits){
     victim.hp=Math.max(0,victim.hp-hit.damage)
+    if(victim.owner){
+      const intel=world.teams[victim.owner-1].intel??={}
+      intel.lastEnemy=hit.owner
+      intel.hitAt=world.tick
+      if(BLUEPRINT[victim.kind]){
+        const alarm={id:victim.id,kind:victim.kind,x:victim.x,z:victim.z,hp:victim.hp,
+          owner:hit.owner,source:hit.source,at:world.tick}
+        intel.alarm=alarm
+        if(BLUEPRINT[victim.kind].root&&!victim.left)intel.core=alarm
+        if(!victim.hp)intel.razedAt=world.tick
+      }else{
+        intel.fightAt=world.tick
+        if(!victim.hp)intel.lossAt=world.tick
+      }
+      const attacker=world.teams[hit.owner-1].intel??={}
+      attacker.fightAt=world.tick
+      if(!victim.hp)attacker.winAt=world.tick
+    }
     if(victim.hp)continue
     if(!victim.owner)continue
     const loser=world.teams[victim.owner-1],winner=world.teams[hit.owner-1]
     if(BLUEPRINT[victim.kind]){
       world.dirty=true
       world.stats.razed++
-      if(BLUEPRINT[victim.kind].root&&!victim.left)loser.lastHitBy=winner.id
       world.record(loser,TITLES[victim.kind]+' 被 '+winner.name+' 摧毁')
       world.record(winner,'摧毁 '+loser.name+' 的'+TITLES[victim.kind])
     }else{
@@ -187,7 +263,11 @@ export function combat(world){
       kills.push(victim)
       award(winner,'kill')
       winner.round.siegeUntil=world.tick+BOUNTIES.kill.duration+1
-      loser.population=Math.max(0,loser.population-1)
+      if(victim.kind==='beast'){
+        loser.beast.fallen=true
+        chronicle(world,winner.name+' 斩杀了 '+loser.name+' 的撼岳兽')
+        world.record(loser,'撼岳兽战死，本局无法再次培养')
+      }else loser.population=Math.max(0,loser.population-1)
     }
   }
   for(const victim of kills){

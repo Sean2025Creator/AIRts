@@ -98,7 +98,7 @@ function strategy(message){
   if(!input)throw Error('尚无可回滚版本')
   const next=program(input)
   if(message.type==='preview'){
-    const plan=selectPlan(next,owner,world.tick)
+    const plan=selectPlan(next,owner,world.tick,world)
     const name=Object.keys(JSON.parse(next.code).plans)[next.plans.indexOf(plan)]
     postMessage({type:'feedback',text:'命中计划 '+name+' · '+JSON.stringify(plan)})
     return

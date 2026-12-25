@@ -8,10 +8,24 @@ import {LIMIT,STEP} from '../common.js'
 
 const {values}=parseArgs({options:{
   ticks:{type:'string',default:'600'},units:{type:'string',default:'2'},
-  clients:{type:'string',default:'1'},players:{type:'string',default:'0'}
+  clients:{type:'string',default:'1'},players:{type:'string',default:'0'},extended:{type:'boolean'}
 }})
 const ticks=Number(values.ticks),units=Number(values.units)
 const clients=Number(values.clients),players=Number(values.players)
+function extendedExample(){
+  const spec=JSON.parse(example.code)
+  spec.vars={rounds:0}
+  const checks=Array.from({length:64-spec.rules.length},(_,index)=>({
+    when:{troops:{gte:0},'enemy.troops':{gte:0},coreHp:{gte:0},threats:{gt:10000+index}},then:'grow'
+  }))
+  spec.rules.unshift(...checks)
+  for(const plan of Object.values(spec.plans)){
+    plan.set={rounds:{stat:'var.rounds',add:1}}
+    plan.groups=Array.from({length:12},()=>({mode:'hold',kinds:['rider'],to:'home'}))
+  }
+  return {kind:'rules',code:JSON.stringify(spec)}
+}
+const source=values.extended?extendedExample():example
 if(![ticks,units,clients,players].every(Number.isSafeInteger)||ticks<1||units<2||units>LIMIT||clients<0||players<0||players>20)
   throw Error('请检查轮数、每方初始单位数、连接数和玩家数')
 
@@ -25,7 +39,7 @@ const fixed=value=>Number(value.toFixed(2))
   for(const team of world.teams){
     if(team.id<=players){
       team.bot=false
-      publish(team,program(example))
+      publish(team,program(source))
       team.lastSeenAt=Date.now()
     }
     if(units===2)continue
@@ -68,7 +82,7 @@ const fixed=value=>Number(value.toFixed(2))
   if(players&&playerDecisions<=0)throw Error('未测到成功的玩家决策')
   durations.sort((first,last)=>first-last)
   const percentile=fraction=>fixed(durations[Math.ceil(ticks*fraction)-1])
-  console.log({ticks,units,clients,players,entitiesAtEnd:world.entities.length,decisions,playerDecisions,errors,
+  console.log({ticks,units,clients,players,extended:!!values.extended,entitiesAtEnd:world.entities.length,decisions,playerDecisions,errors,
     cpuMsPerTick:fixed((cpu.user+cpu.system)/1000/ticks),meanMs:fixed((simulation+network)/ticks),
     simulationMs:fixed(simulation/ticks),
     networkMs:fixed(network/ticks),p50:percentile(.5),p95:percentile(.95),p99:percentile(.99),

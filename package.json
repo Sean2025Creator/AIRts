@@ -16,7 +16,7 @@
     "bench": "node bench/server.js",
     "bench:pace": "node bench/pace.js",
     "bench:cpu": "node bench/cpu.js",
-    "test": "node bench/locomotion.js && node bench/camps.js && node bench/dynasty.js && node bench/bounties.js && node bench/front.js && node bench/supplies.js && node bench/expansion.js && node bench/simulation.js && node bench/strategy-limits.js && node bench/reconnect.js && npm run test:render && npm run test:offline && npm run test:server",
+    "test": "node bench/locomotion.js && node bench/camps.js && node bench/dynasty.js && node bench/bounties.js && node bench/conquest.js && node bench/beast.js && node bench/front.js && node bench/supplies.js && node bench/disasters.js && node bench/expansion.js && node bench/simulation.js && node bench/strategy-limits.js && node bench/tactics.js && node bench/reconnect.js && npm run test:render && npm run test:offline && npm run test:server",
     "battle": "node build.js --local && node server.js --local --arena",
     "dev": "node build.js --local && node --watch server.js --local",
     "bench:strategy": "node bench/strategy-speed.js"

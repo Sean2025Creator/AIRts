@@ -46,14 +46,15 @@ export class Scenery {
       if(grove.items.length)this.groves.push(grove)
     }
   }
-  update(bounds,bulky,mines,span){
-    const visibleKey=[Math.floor(bounds.x/10),Math.floor(bounds.z/10),Math.ceil(bounds.width/10),Math.ceil(bounds.height/10),Math.ceil(span/10),this.tier,mines.length,...bulky.map(item=>item.id)].join('/')
+  update(bounds,bulky,mines,span,standby){
+    const visibleKey=[Math.floor(bounds.x/10),Math.floor(bounds.z/10),Math.ceil(bounds.width/10),Math.ceil(bounds.height/10),Math.ceil(span/10),this.tier,mines.length,standby.size,...bulky.map(item=>item.id)].join('/')
     if(visibleKey===this.previous)return
     this.previous=visibleKey
     this.canopies.length=0
     this.bend.last=-Infinity
     const blocked=[]
     for(const item of [...bulky,...mines])blocked.push({x:item.x,z:item.z,radius:item.kind==='hq'?81:item.kind==='ore'?17:43})
+    for(const seat of standby.values())blocked.push({x:seat.x,z:seat.z+1,radius:14})
     for(const mesh of Object.values(this.meshes))mesh.count=0
     for(const grove of this.groves){
       if(Math.abs(bounds.x-grove.east)>bounds.width*.5+36||Math.abs(bounds.z-grove.south)>bounds.height*.5+36)continue

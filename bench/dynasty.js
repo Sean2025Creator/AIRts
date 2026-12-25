@@ -11,6 +11,20 @@ import {square,STEP} from '../common.js'
 import {randomHome} from '../sim/terrain.js'
 
 const reload=world=>new World(JSON.parse(JSON.stringify(world.serialize())))
+{
+  const match=new World({seed:717})
+  for(const [index,wins] of [0,3,1,3,0].entries()){
+    const team=match.join({name:'排名'+index,flag:'青龙'},true)
+    Object.assign(team.career,{wins,games:10+index,land:1000*index,kills:100*index})
+  }
+  const board=standings(match)
+  assert.deepEqual(board.overall.map(row=>[row.id,row.wins,row.rank]),[
+    [2,3,1],[4,3,1],[3,1,3],[1,0,4],[5,0,4]
+  ])
+  assert.equal(board.overall[1].allKills,300)
+  assert.ok(board.overall[1].total>board.overall[0].total)
+  assert.deepEqual(standings(reload(match)).overall,board.overall)
+}
 const world=new World({seed:717})
 const first=world.join({name:'一方',flag:'青龙'})
 const second=world.join({name:'另一方',flag:'白鹤'},true)
@@ -163,7 +177,7 @@ function control(team,count){
 }
 control(first,9000)
 assert.equal(checkVictory(world),false)
-world.tick+=72000
+world.tick+=rules.eraLimit-rules.hold
 assert.equal(checkVictory(world),false)
 second.units=[]
 second.buildings=[]
@@ -186,7 +200,7 @@ assert.equal(world.results[0].winner,secondWinner)
 assert.equal(world.results[0].reason,'一统天下')
 const restored=reload(world)
 assert.deepEqual(standings(restored).overall,standings(world).overall)
-restored.tick=restored.era.start+36000
+restored.tick=restored.era.start+rules.eraLimit-2
 await restored.step({decide:()=>({})})
 assert.equal(restored.era.number,3)
 assert.equal(restored.teams[0].career.games,2)
@@ -200,7 +214,7 @@ for(const [linked,peak,kills,winner] of [[51,60,5,2],[50,61,5,2],[51,60,0,1],[50
   Object.assign(right,{linked,kills})
   left.round.peak=60
   right.round.peak=peak
-  duel.tick=duel.era.start+72000
+  duel.tick=duel.era.start+rules.eraLimit-1
   assert.equal(standings(duel).current[0],winner)
   assert.equal(checkVictory(duel),false)
 }
@@ -213,11 +227,69 @@ for(const team of old.teams){
 old.teams[0].kills=18
 const migrated=new World(old)
 assert.equal(migrated.era.number,1)
+assert.equal(migrated.era.start,migrated.tick)
 assert.equal(migrated.teams[0].key,key)
 assert.equal(standings(migrated).overall.find(entry=>entry.id===1).allKills,18)
 assert.equal(migrated.teams[0].peak,migrated.teams[0].linked)
 assert.ok(walk[tile(migrated.teams[0].spawn)])
-console.log('单局淘汰、统一倒计时、换局、无时限战局和旧档迁移通过')
+console.log('单局淘汰、统一倒计时、压线统一和旧档迁移通过')
+
+assert.equal(rules.eraLimit*STEP,30*60*1000)
+for(const [count,reason] of [[2,'二分天下'],[3,'三分天下'],[4,'群雄割据']]){
+  const match=new World({seed:717,tick:40000,era:{number:9,start:40000,leader:0}})
+  for(let index=0;index<count;index++)match.join({name:'守军'+index,flag:'青龙'})
+  const defeated=match.join({name:'败军',flag:'白鹤'})
+  defeated.buildings=[]
+  advanceLives(match)
+  match.tick+=rules.eraLimit-1
+  const waiting=match.join({name:'预备军',flag:'青龙'})
+  match.teams[1].kills=123
+  assert.equal(checkVictory(match),false)
+  assert.equal(eraClock(statistics(match,{})),'第 9 纪元 · '+count+' 方 · 休战倒计时 00:01')
+  const saved=reload(match)
+  saved.step({})
+  assert.equal(saved.era.number,10)
+  assert.equal(saved.era.start,saved.tick)
+  const result=saved.results[0]
+  assert.equal(result.duration,rules.eraLimit)
+  assert.equal(result.winner,null)
+  assert.equal(result.reason,reason)
+  assert.equal(result.survivors.length,count)
+  assert.equal(result.survivors[0].name,'守军1')
+  assert.equal(result.survivors[0].kills,123)
+  assert.ok(result.events[0].message.includes(reason))
+  assert.ok(!JSON.stringify(result).includes(match.teams[1].key))
+  assert.ok(saved.teams.every(team=>team.career.wins===0))
+  assert.ok(saved.teams.slice(0,count).every(team=>team.history[0].reason===reason))
+  assert.equal(saved.teams[defeated.id-1].history[0].reason,'失去全部补给中心')
+  assert.equal(saved.teams[waiting.id-1].career.games,0)
+  assert.ok(saved.teams[waiting.id-1].round.entered)
+  assert.equal(statistics(saved,{}).previous.reason,reason)
+  const resumed=reload(saved)
+  assert.deepEqual(resumed.results[0],result)
+  assert.equal(resumed.teams[1].career.games,1)
+  assert.equal(resumed.teams[1].career.kills,123)
+}
+{
+  const late=reload(restored)
+  late.tick=late.era.start+rules.eraLimit-rules.hold+1
+  late.teams[1].buildings=[]
+  advanceLives(late)
+  assert.equal(checkVictory(late),false)
+  assert.match(eraClock(statistics(late,{})),/休战倒计时/)
+  late.tick+=rules.hold-1
+  assert.equal(checkVictory(late),true)
+  assert.equal(late.results[0].reason,'霸业未竟')
+  assert.equal(late.results[0].winner,null)
+  const overtime=reload(restored)
+  overtime.tick=overtime.era.start+rules.eraLimit+1234
+  const loaded=reload(overtime)
+  assert.equal(loaded.era.number,4)
+  assert.equal(loaded.results[0].duration,rules.eraLimit+1234)
+  assert.equal(loaded.results[0].reason,'二分天下')
+  assert.equal(reload(loaded).era.number,4)
+}
+console.log('30 分钟休战、分治战报、候补换局、独存不足和超时读档通过')
 
 const session=new World({seed:717})
 const player=session.join({name:'玩家',flag:'青龙'})
@@ -254,7 +326,7 @@ assert.equal(absent.career.games,1)
 assert.equal(absent.career.kills,4)
 assert.equal(absent.waiting,undefined)
 assert.equal(offline.teams[1].life,2)
-offline.tick+=36000
+offline.tick+=rules.eraLimit-1
 assert.equal(checkVictory(offline),false)
 login(offline,absent)
 assert.equal(absent.waiting,offline.tick)

@@ -25,11 +25,11 @@ export class March {
 }
 
 export function gait(attribute,index,kind,phase,speed,clock,brake,attack,impact){
-  const cart=kind==='siege',horse=kind==='rider'
+  const cart=kind==='siege',horse=kind==='rider'||kind==='beast'
   const sway=Math.sin(phase)
   const flight=Math.abs(sway)
   const push=Math.max(0,1-3.6*flight)*speed
-  const height=cart?.047:horse?.32:.44
+  const height=kind==='beast'?.075:cart?.047:horse?.32:.44
   const hop=height*speed*Math.max(0,1.12*flight-.12)
   const spring=(.064*flight*speed-.15*push)*(cart?.17:horse?.58:1)
   const idle=cart?0:.033*Math.sin(clock*3.75)*(1-speed)

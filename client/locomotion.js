@@ -4,8 +4,8 @@ import {walk} from '../atlas.js'
 
 const baseDelay=240, maxPrediction=100, historyLength=6
 const clamp=(value,low,high)=>Math.max(low,Math.min(high,value))
-const quarterTurn={worker:120,engineer:120,archer:150,crossbow:150,heavy:260,rider:320,siege:450}
-const cycleLength={heavy:2.45,rider:4.5,siege:2*Math.PI*.58}
+const quarterTurn={worker:120,engineer:120,archer:150,crossbow:150,heavy:260,rider:320,siege:450,beast:380}
+const cycleLength={heavy:2.45,rider:4.5,siege:2*Math.PI*.58,beast:6.4}
 const wrap=angle=>Math.atan2(Math.sin(angle),Math.cos(angle))
 
 function tangent(before,after){

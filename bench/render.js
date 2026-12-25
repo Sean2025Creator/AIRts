@@ -4,7 +4,8 @@ import {TerritoryWash} from '../client/render/territory.js'
 import {March,CanopyMotion,gait,rebound} from '../client/render/motion.js'
 import {BUILDINGS,TYPES,STATS} from '../common.js'
 import {Legions,ranks,strength} from '../client/render/legions.js'
-import {rivers,keyOf} from '../land.js'
+import {rivers,keyOf,inside,islands} from '../land.js'
+import {standbySeats,drawStandby} from '../client/standby.js'
 import {terrain} from '../atlas.js'
 import {castle,foliage,equip,outcrop} from '../client/render/models.js'
 import {sculpt,riverSurface,Landscape,sandDistanceMap,sandSlopes,sandLevel} from '../client/render/landscape.js'
@@ -56,7 +57,7 @@ assert.equal(buildProgress(project,1900),1)
 
 const motions={tree:1,grass:2,crop:3,flag:4,lantern:5,flame:6,sail:7,wheel:8}
 const plants=['pine','maple','tree','grass','rock','bamboo','reed']
-for(const kind of [...BUILDINGS,'site','ripe',...plants]){
+for(const kind of [...BUILDINGS,'site','ripe','pennant',...plants]){
   const model=plants.includes(kind)?foliage(kind,motions):castle(kind,motions)
   const count=model.attributes.position.count
   assert.ok(count>0,kind)
@@ -139,6 +140,24 @@ shoreline.dispose()
 
 const riverMap=new Terrain()
 await riverMap.build(new Scene(),new Influence(),()=>{})
+const rosterEntry=(owner,waiting)=>[owner,'玩家'+owner,512,376,false,'青龙',waiting]
+const active=rosterEntry(1,false),defeated=rosterEntry(2,true),queued=rosterEntry(3,true)
+const waiting=standbySeats([active,defeated,queued])
+assert.deepEqual([...waiting.keys()],[2,3])
+assert.deepEqual(standbySeats([active,defeated,queued],waiting),waiting)
+assert.deepEqual([...standbySeats([active,rosterEntry(2,false),queued],waiting).keys()],[3])
+assert.equal(standbySeats([active],waiting).size,0)
+for(const count of [1,14,15,16,64,160,256]){
+  const standby=standbySeats(Array.from({length:count},(_,index)=>rosterEntry(index+1,true)))
+  const models=[]
+  drawStandby({standby,span:90,viewBox:{min:{x:780,z:530},max:{x:830,z:610}},
+    draw:(kind,east,south,scale,owner)=>{
+      assert.ok(inside(east,south,islands[1])&&riverMap.height(east,south)>0)
+      models.push(kind+owner)
+    }})
+  assert.equal(models.length,count*2)
+  assert.equal(new Set(models).size,models.length)
+}
 const slopes=sandSlopes(riverMap)
 const sandVertices=slopes.attributes.position
 assert.ok(sandVertices.array.every(Number.isFinite))
@@ -237,8 +256,23 @@ effects.update({...view,overview:true},140)
 assert.equal(effects.dust.count,0)
 effects.update({...view,influence:{resources:true}},160)
 assert.equal(effects.dust.count,0)
+for(const kind of ['quake','meteor']){
+  const disaster={...center,at:100,kind}
+  const preview={...view,disaster,tick:94,paused:true}
+  effects.update(preview,180)
+  assert.ok(effects.sparks.count>0)
+  const before=effects.sparks.instanceMatrix.array.slice()
+  effects.update(preview,220)
+  assert.deepEqual(effects.sparks.instanceMatrix.array,before)
+  effects.update({...preview,tick:108},260)
+  assert.ok(effects.sparks.count>0&&effects.sparks.count<effects.sparks.instanceMatrix.count)
+  assert.ok(effects.sparks.instanceMatrix.array.every(Number.isFinite))
+  assert.notDeepEqual(effects.sparks.instanceMatrix.array,before)
+}
+effects.update(view,280)
+assert.equal(effects.sparks.count,0)
 effects.reset()
-const full={guard:25,pike:25,heavy:25,archer:25,crossbow:25,rider:12,engineer:9,siege:1,worker:1}
+const full={guard:25,pike:25,heavy:25,archer:25,crossbow:25,rider:12,engineer:9,siege:1,worker:1,beast:1}
 for(const kind of TYPES){
   const hp=STATS[kind].hp
   assert.equal(strength(kind,hp),full[kind])

@@ -10,7 +10,7 @@ import {harvestStage,remaining} from './domain.js'
 
 function flagsFor(item){
   return (item.left?1:0)|(item.queue?2:0)|(item.staffed?4:0)|(item.offline?8:0)|
-    (item.task===6?16:0)|(item.connected===false?32:0)|(item.abandoned?64:0)|(item.depleted?128:0)
+    (item.task===6?16:0)|(item.connected===false?32:0)|(item.abandoned?64:0)|(item.depleted?128:0)|(item.recoverAt?256:0)
 }
 
 export function send(socket,type,payload={}){
@@ -20,17 +20,19 @@ export function send(socket,type,payload={}){
 export function statistics(world,socket){
   const team=socket.own&&!socket.own.eliminated?socket.own:socket.selected
   return {type:'stats',tick:world.tick,totals:world.stats,players:world.teams.filter(team=>!team.eliminated).length,
-    era:world.era.number,start:world.era.start,leader:world.era.leader,entryClosed:world.entryClosed,
+    era:world.era.number,start:world.era.start,deadline:world.era.start+rules.eraLimit,leader:world.era.leader,entryClosed:world.entryClosed,
     leaderName:world.teams[world.era.leader-1]?.name,
-    headline:world.era.events[0],
+    headline:world.era.events[0],beastOpen:!!world.era.beastOpen,
+    conquests:world.era.events.filter(event=>event.conquest&&world.tick-world.era.start-event.at<30),
     victory:world.era.leader?world.era.since+rules.hold:0,
     previous:world.results[0]?{winner:world.results[0].winner,reason:world.results[0].reason}:null,
     count:world.entities.length-world.buildings.length,buildings:world.buildings.length,
     battle:world.battle??null,
     front:frontView(world),
     supply:supplySchedule(world),
+    disaster:world.era.disaster??null,
     focus:team&&{id:team.id,spawn:team.spawn,ore:team.ore,food:team.food,power:team.power,
-      life:team.life,shield:team.shieldUntil,maintenance:team.maintenance??0,
+      life:team.life,shield:team.shieldUntil,maintenance:team.maintenance??0,beast:team.beast,
       stock:STOCK.map(key=>team[key]),flow:team.flow,population:{...census({...team}),total:team.population},
       hunger:team.hunger,starved:team.starved??0,debt:team.debt,area:team.area,linked:team.linked,score:scoreOf(team),
       points:team.round.points??0,defenseCost:team.defenseCost??0,

@@ -1,12 +1,12 @@
 import {record} from './world.js'
-import {program,selectPlan} from './execute.js'
+import {program,selectPlan,remember} from './execute.js'
 
 export {program}
 
 export function validateProgram(strategies,world,team,input){
   try{
     const candidate=program(input)
-    const actions=team?selectPlan(candidate,team,world.tick):undefined
+    const actions=team?selectPlan(candidate,team,world.tick,world):undefined
     return {candidate,actions}
   }catch(error){
     strategies.metrics.rejected++
@@ -26,6 +26,7 @@ export function publish(team,next,rollback=false){
   }
   team.program=next
   team.memory={}
+  delete team.strategyState
   team.failures=0
   team.version++
   record(team,(rollback?'回滚生效':'发布成功')+' · v'+team.version)
@@ -33,10 +34,13 @@ export function publish(team,next,rollback=false){
 
 export class Strategies {
   metrics={completed:0,rejected:0}
-  decide(team,tick){
+  decide(team,tick,world){
     team.runs++
     team.lastTick=tick
     this.metrics.completed++
-    return selectPlan(team.program,team,tick)
+    const compiled=team.program
+    const result=selectPlan(compiled,team,tick,world)
+    if(compiled.stateful)remember(compiled,result,team,tick,world)
+    return result
   }
 }

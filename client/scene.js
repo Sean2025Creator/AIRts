@@ -15,6 +15,7 @@ import {Locomotion} from './locomotion.js'
 import {armyMaterials,drawSoldier} from './soldiers.js'
 import {CampLife} from './camps.js'
 import {residentModels,residentModel} from './residents.js'
+import {standbySeats,drawStandby} from './standby.js'
 
 export class Scene {
   constructor(canvas){
@@ -93,11 +94,12 @@ export class Scene {
     const army=armyMaterials(night)
     const white=new Three.Color()
     this.models={}
-    for(const kind of [...TYPES,...BUILDINGS,'site','ripe','ore',...residentModels]){
+    this.beasts=[]
+    for(const kind of [...TYPES,...BUILDINGS,'site','ripe','ore','pennant',...residentModels]){
       const resident=residentModels.includes(kind)
       const unit=resident||TYPES.includes(kind)
       const geometry=resident?residentModel(kind):kind==='ore'?ore():unit?soldier(kind):building(kind)
-      const mesh=new Three.InstancedMesh(geometry,resident?this.material:unit?army.material:this.motion.buildings,resident?256:kind==='ore'?2048:8192)
+      const mesh=new Three.InstancedMesh(geometry,resident?this.material:unit?army.material:this.motion.buildings,resident||kind==='pennant'?256:kind==='ore'?2048:8192)
       if(resident){
         const actor=!['stall','spark','anvil'].includes(kind)
         geometry.setAttribute('actor',new Three.Float32BufferAttribute(new Float32Array(geometry.attributes.position.count).fill(Number(actor)),1))
@@ -134,6 +136,7 @@ export class Scene {
       }
     }
     this.colors=new Map()
+    this.standby=new Map()
     this.matrix=new Three.Matrix4()
     this.rotation=new Three.Matrix4()
     this.ring=new Three.Mesh(new Three.RingGeometry(3.65,4,48),new Three.MeshBasicMaterial({color:'#fff79c',side:Three.DoubleSide}))
@@ -159,6 +162,7 @@ export class Scene {
       sprites.clear()
     }
     this.colors.clear()
+    this.standby.clear()
     this.mines=[]
   }
   preview(point,distance){
@@ -172,6 +176,7 @@ export class Scene {
     this.span=span
   }
   setFactions(players){
+    this.standby=standbySeats(players,this.standby)
     for(const player of players){
       const [id,name,,,,flag]=player
       const shade=new Three.Color(player[7])
@@ -295,7 +300,7 @@ export class Scene {
       incoming.clear()
       for(let index=0;index<shots.length;index+=2){
         const kind=this.entities[shots[index]]?.kind
-        if(kind==='heavy'||kind==='siege'||kind==='rider')incoming.add(shots[index+1])
+        if(kind==='heavy'||kind==='siege'||kind==='rider'||kind==='beast')incoming.add(shots[index+1])
       }
     }
     for(const slot of remove){
@@ -369,8 +374,7 @@ export class Scene {
     }
     this.beams.length=count
   }
-  layoutEmblems(pixels){
-    const height=pixels<5?20:pixels<11?24:26
+  layoutEmblems(height){
     const badges=Array.from(this.emblems.values()).filter(badge=>badge.visible)
     const priority=badge=>badge.userData.anchor.owner===this.campFocus?.id?2:badge.userData.bot?0:1
     badges.sort((first,last)=>priority(last)-priority(first))
@@ -410,6 +414,13 @@ export class Scene {
         if(Math.abs(box.x-left)<=box.width/2&&Math.abs(box.y-top)<=box.height/2)return box.anchor
       }
       return this.groundAt(left,top)
+    }
+    for(const beast of this.beasts){
+      const center=this.cursor.set(beast.x,this.land.height(beast.x,beast.z)+3.6,beast.z).applyMatrix4(this.camera.matrixWorldInverse)
+      if(center.z>=-this.camera.near)continue
+      const radius=Math.max(10,4.5*this.focalPixels/-center.z)
+      center.applyMatrix4(this.camera.projectionMatrix)
+      if(Math.hypot((center.x+1)*innerWidth*.5-left,(1-center.y)*innerHeight*.5-top)<radius)return beast
     }
     const formation=this.legions.pick(this,left,top)
     if(formation)return formation
@@ -470,10 +481,12 @@ export class Scene {
     this.advanceCombat(now)
     this.legions.begin(now)
     const armySize=Math.max(1,Math.min(3.8,this.span/175))
+    this.beasts.length=0
     for(const item of this.entities){
       if(item?.toX==null)continue
       const building=BUILDINGS.includes(item.kind)
       if(!building)this.locomotion.sample(item)
+      if(item.kind==='beast')this.beasts.push(item)
       if(this.overview){
         const badge=this.emblems.get(item.owner)
         if(badge&&!(item.flags&1)&&(item.kind==='hq'||item.kind==='town'&&!badge.visible)){
@@ -502,17 +515,19 @@ export class Scene {
         this.draw(kind,item.x,item.z,1,item.owner)
         this.construction.place(mesh,item,this.land.height(item.x,item.z),this.inkTime,!this.influence.resources&&this.span<255)
       }else if(kind==='worker')drawSoldier(this,item,armySize,now)
+      else if(kind==='beast')drawSoldier(this,item,2.45*Math.sqrt(armySize),now)
       else this.legions.queueUnit(item)
     }
     this.legions.draw(this,drawSoldier)
     this.effects.ruins.draw(this,now)
     this.construction.upload()
-    if(this.overview)this.layoutEmblems(pixels)
+    if(this.overview)this.layoutEmblems(pixels<5?20:pixels<11?24:26)
     else{
+      drawStandby(this)
       for(const mine of this.mines)this.draw('ore',mine.x,mine.z,mine.ore===0?.38:mine.rich?1.42:1,0)
       const ruins=this.effects.ruins.active
       const occupied=ruins.size?structures.concat(Array.from(ruins.values(),item=>item.building)):structures
-      this.scenery.update(this.bounds(),occupied,this.mines,this.span)
+      this.scenery.update(this.bounds(),occupied,this.mines,this.span,this.standby)
       this.scenery.bend.update(this.scenery.canopies,this.legions,now,this.span,this.effects)
       this.campLife.update(this,structures,now)
     }

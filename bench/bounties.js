@@ -3,7 +3,7 @@ import {readFileSync} from 'node:fs'
 import {World} from '../sim/world.js'
 import {deploy,login,newEra,nextInLine} from '../sim/dynasty.js'
 import {program,Strategies} from '../sim/program.js'
-import {checkVictory,scoreOf} from '../sim/standings.js'
+import {checkVictory,scoreOf,rules} from '../sim/standings.js'
 import {statistics} from '../sim/network.js'
 import {combat} from '../sim/combat.js'
 import {STATS} from '../common.js'
@@ -16,8 +16,12 @@ const start=count=>{
 }
 const restore=world=>new World(JSON.parse(JSON.stringify(world.serialize())))
 const single=start(1)
-single.tick=100000
+single.tick=rules.eraLimit-1
 assert.equal(checkVictory(single),false)
+single.tick++
+assert.equal(checkVictory(single),true)
+assert.equal(single.results[0].reason,'霸业未竟')
+assert.equal(single.teams[0].career.wins,0)
 
 const legacy=start(3).serialize()
 Object.assign(legacy.era,{nations:[{id:1,name:'旧国'}],leader:1,since:1})

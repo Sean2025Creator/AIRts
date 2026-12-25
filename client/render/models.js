@@ -159,7 +159,22 @@ export function castle(kind,parts){
     stone('#7b7e73',east,rise*.35-.55,south,width,rise*.74+1,width)
     hall(east,rise*.7,south,width+.2,width,1.53,'#243e46',true)
   }
-  if(kind==='hq'||kind==='fort'||kind==='gate'){
+  if(kind==='pennant'){
+    stone(slate,0,.06,0,.78,.44,.78)
+    stone(pale,0,.33,0,.57,.13,.57)
+    wood(0,.91,0,.13,1.2,.13,dark)
+    pennant(0,1.37,0,1.15)
+    torch(-.52,.91,.18)
+  }else if(kind==='camp'){
+    stone(slate,0,-.35,0,6.72,1.18,5.7)
+    hall(0,.23,-.43,4.52,3.36,2.34,'#854931',true)
+    pennant(-.61,3.66,-.43,1.48)
+    for(const side of sides){
+      hanging(side*1.84,1.39,1.39,.76)
+      wood(side*2.94,.77,0,.24,1.34,5.52,dark)
+      torch(side*2.94,1.63,2.41)
+    }
+  }else if(kind==='hq'||kind==='fort'||kind==='gate'){
     const keep=kind==='hq',gate=kind==='gate'
     const depth=gate?2.3:5.16
     stone('#696d65',0,.19,0,7.19,2.59,depth+.5)
@@ -367,6 +382,44 @@ export function foliage(kind,parts){
 }
 
 export function equip(kind,box,parts){
+  if(kind==='beast'){
+    const hide='#403437',plate='#3c5558',trim='#bd8038',head=parts.brow
+    box(hide,0,1.32,-.14,1.75,1.25,2.72)
+    box('#2a3034',0,1.63,.62,2.07,1.26,1.28)
+    box(team,0,1.72,-.55,1.98,.65,1.51)
+    box(trim,0,1.44,-.55,2,.1,1.55)
+    for(const side of [-1,1]){
+      for(const end of [-1,1]){
+        const leg=side*end*(end>0?parts.foreleg:parts.hindleg)
+        box(hide,side*.63,.66,end*.8,.6,1.2,.65,0,leg)
+        box('#20252d',side*.63,.14,end*.8,.63,.28,.76,0,leg)
+        box(trim,side*.63,.39,end*.8,.64,.15,.71,0,leg)
+      }
+      box(plate,side*.91,1.73,.59,.36,1.08,1.08,side*.16)
+      box(gold,side*1.09,1.8,.57,.12,.47,.47,side*.15)
+      box(team,side*1.16,1.8,.57,.08,.27,.27,side*.15)
+      box(trim,side*.71,1.87,1.36,.52,.39,.46,side*.25,head)
+      box(ivory,side*1.09,2.04,1.36,.76,.31,.32,side*.39,head)
+      box(ivory,side*1.5,2.4,1.32,.22,.76,.22,-side*.45,head)
+      box(gold,side*1.67,2.77,1.31,.13,.31,.13,-side*.29,head)
+      box(fire,side*.39,1.55,1.95,.24,.11,.11,side*.32,head)
+      box(ivory,side*.49,1.12,2.03,.15,.53,.16,-side*.31,head)
+    }
+    for(let row=0;row<5;row++){
+      const height=2.03+row*.073
+      box(plate,0,height,-1.17+row*.5,1.47,.23,.47)
+      box(trim,0,height+.12,-1.17+row*.5,.33,.1,.49)
+    }
+    box(hide,0,1.47,1.53,1.36,1.02,.84,0,head)
+    box(plate,0,1.94,1.54,1.47,.54,.96,0,head)
+    box(gold,0,1.79,2.03,.31,.55,.11,.78,head)
+    box('#292530',0,1.15,2.04,.86,.48,.56,0,head)
+    box(gold,0,.95,2.34,.38,.13,.13,0,head)
+    box(timber,0,2.65,-.91,.09,1.43,.09)
+    box(team,0,3.03,-1.44,.14,.64,1.03)
+    box(gold,0,3.32,-1.44,.17,.09,1.07)
+    return
+  }
   if(kind==='siege'){
     for(const side of [-1,1]){
       box(iron,side*.79,1.18,.1,.21,.21,2.33)

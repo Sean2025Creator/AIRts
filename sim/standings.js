@@ -2,15 +2,16 @@ import {STEP,BOUNTIES} from '../common.js'
 
 const second=1000/STEP
 export const rules={
-  shield:30*second, ruins:180*second,
+  shield:30*second, ruins:180*second, recovery:30*second,
   joinWindow:5*60*second,
+  eraLimit:30*60*second,
   offlineMs:24*60*60*1000,
   hold:60*second
 }
 
-export function chronicle(world,message){
+export function chronicle(world,message,conquest){
   const {events,start}=world.era
-  events.unshift({at:world.tick-start,message})
+  events.unshift({at:world.tick-start,message,...(conquest&&{conquest})})
   if(events.length>80)events.pop()
   world.revision++
 }
@@ -59,8 +60,11 @@ export function standings(world,owner){
       peak:round.peak,kills,bounty:round.bounty??0,wins:career.wins,games:career.games+Number(round.entered),
       total:career.land+round.peak,best:Math.max(career.best,round.peak),allKills:career.kills+kills}
   })
-  const overall=rows.filter(row=>row.games).sort((first,last)=>last.wins-first.wins||
-    last.total-first.total||last.allKills-first.allKills||first.id-last.id)
+  const overall=rows.filter(row=>row.games).sort((first,last)=>last.wins-first.wins)
+  overall.forEach((row,index)=>{
+    const previous=overall[index-1]
+    row.rank=previous&&previous.wins===row.wins?previous.rank:index+1
+  })
   const current=world.teams.filter(team=>team.round.entered&&!team.inactive).sort(byRank)
   return {era:world.era.number,overall,current:current.map(row=>row.id),results:world.results,
     own:owner?.id,history:owner?.history??[]}
@@ -68,18 +72,24 @@ export function standings(world,owner){
 
 export function checkVictory(world){
   const {tick,era}=world
+  const deadline=era.start+rules.eraLimit
   const remaining=world.teams.filter(team=>!team.eliminated)
   if(remaining.length>=2)era.contested=true
-  const winner=remaining.length===1?remaining[0]:null
-  const leader=era.contested&&winner?winner.id:0
+  const last=remaining.length===1?remaining[0]:null
+  const leader=era.contested&&last?last.id:0
   if(era.leader!==leader){
     era.leader=leader
     era.since=tick
-    chronicle(world,leader?winner.name+' 独占天下，守住 60 秒即可统一':'天下再起纷争，统一中断')
+    if(leader)chronicle(world,last.name+(tick+rules.hold<=deadline?' 独占天下，守住 60 秒即可统一':' 独占天下，距休战已不足 60 秒'))
+    else if(remaining.length)chronicle(world,'天下再起纷争，统一中断')
   }
-  if(remaining.length&&(!leader||tick-era.since<rules.hold))return false
+  const winner=leader&&era.since+rules.hold<=Math.min(tick,deadline)?last:null
+  if(remaining.length&&!winner&&tick<deadline)return false
   if(!era.contested&&!world.teams.some(team=>team.round.entered))return false
-  const reason=winner?'一统天下':'同归于尽'
+  const reason=winner?'一统天下':(['同归于尽','霸业未竟','二分天下','三分天下'][remaining.length]??'群雄割据')
+  const survivors=!winner&&remaining.length?remaining.sort(byRank).map(team=>({
+    name:team.name,version:team.version,score:scoreOf(team),linked:team.linked,peak:team.round.peak,kills:killsOf(team)
+  })):undefined
   const contenders=world.teams.filter(team=>team.round.entered)
   const best=value=>contenders.slice().sort((left,right)=>value(right)-value(left))[0]
   const honors={}
@@ -87,15 +97,16 @@ export function checkVictory(world){
     const top=best(value)
     if(top&&value(top))honors[title]=top.name
   }
-  chronicle(world,winner?winner.name+' 一统天下':reason)
-  world.results.unshift({era:era.number,duration:tick-era.start,winner:winner?.name??null,version:winner?.version,reason,
+  const ending=survivors?'限时休战，'+reason+' · '+survivors.map(team=>team.name).join('、'):reason
+  chronicle(world,winner?winner.name+' 一统天下':ending)
+  world.results.unshift({era:era.number,duration:tick-era.start,winner:winner?.name??null,version:winner?.version??null,reason,survivors,
     peak:winner?.round.peak??0,linked:winner?.linked??0,kills:winner?killsOf(winner):0,
     score:winner?scoreOf(winner):0,honors,events:era.events})
   world.results.length=Math.min(world.results.length,50)
   for(const team of contenders){
     const {round,career}=team
     const won=winner===team
-    if(!team.eliminated)recordLife(world,team,won?reason:'纪元结束')
+    if(!team.eliminated)recordLife(world,team,reason)
     if(won)career.wins++
     career.games++
     career.land+=round.peak

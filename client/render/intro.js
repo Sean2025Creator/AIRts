@@ -37,12 +37,14 @@ export function prepareIntro(logo){
     const paint=canvas.getContext('2d')
     if(!paint)return
     const {paper,context,field}=paperField(492,147)
-    let start,held=false
+    let start,held=false,finish
+    const finished=new Promise(resolve=>{finish=resolve})
     function animate(time){
       start??=time
       const elapsed=time-start
       if(elapsed>=1300){
         canvas.remove()
+        finish()
         return
       }
       const holding=elapsed>=300&&elapsed<800
@@ -69,5 +71,6 @@ export function prepareIntro(logo){
     }
     document.body.append(canvas)
     requestAnimationFrame(animate)
+    return finished
   }
 }

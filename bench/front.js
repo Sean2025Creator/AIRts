@@ -6,7 +6,7 @@ import {statistics,Projection} from '../sim/network.js'
 import {FrameReader} from '../replication.js'
 import {Influence} from '../client/influence.js'
 import {newEra} from '../sim/dynasty.js'
-import {checkVictory,standings} from '../sim/standings.js'
+import {checkVictory,standings,rules} from '../sim/standings.js'
 import {FLAGS,STEP,CYCLE} from '../common.js'
 import {tile} from '../atlas.js'
 
@@ -102,7 +102,7 @@ assert.equal(point.contested,true)
 assert.equal(west.round.points,1)
 east.units.pop()
 duel.reindex()
-duel.tick=18049
+duel.tick=rules.eraLimit-51
 advanceFront(duel)
 assert.equal(west.round.points,2)
 west.units.pop()
@@ -110,10 +110,14 @@ duel.reindex()
 advanceFront(duel)
 assert.equal(point.owner,0)
 west.round.points=1000
-duel.tick=36000
+duel.tick=rules.eraLimit-1
 assert.equal(standings(duel).current[0],west.id)
 assert.equal(checkVictory(duel),false)
 assert.equal(duel.results.length,0)
+duel.tick++
+assert.ok(checkVictory(duel))
+assert.equal(duel.results[0].winner,null)
+assert.equal(duel.results[0].survivors[0].name,west.name)
 
 const harvest=start(1)
 const farmer=harvest.teams[0]

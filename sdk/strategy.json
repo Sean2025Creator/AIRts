@@ -3,18 +3,21 @@
   "thresholds": {"units": 10, "food": 48},
   "plans": {
     "resupply": {
+      "beast": "auto",
       "build": ["lumber", "farm", "outpost", "farm"],
       "expand": ["outpost", "farm", "fish", "lumber", "farm"],
       "train": ["worker"],
       "workers": 96
     },
     "grow": {
+      "beast": "auto",
       "build": ["lumber", "farm", "lumber", "barracks", "outpost", "quarry", "house", "farm", "range", "mill", "tower", "depot"],
       "expand": ["outpost", "lumber", "farm", "house", "farm", "outpost", "town", "farm", "mill", "tower", "lumber", "outpost", "farm", "quarry", "court", "farm", "barracks", "outpost", "farm", "range", "outpost", "fish"],
       "train": ["worker", "guard", "archer"],
       "workers": 6
     },
     "raid": {
+      "beast": "auto",
       "build": ["lumber", "farm", "lumber", "barracks", "outpost", "quarry", "house", "farm", "range", "mill", "tower", "depot", "arsenal"],
       "expand": ["outpost", "lumber", "farm", "house", "farm", "outpost", "town", "farm", "mill", "tower", "lumber", "outpost", "farm", "quarry", "court", "farm", "barracks", "outpost", "farm", "range", "outpost", "fish"],
       "train": ["worker", "siege", "archer", "guard"],

@@ -2,7 +2,7 @@ import * as Three from 'three'
 import {gait} from './render/motion.js'
 import {characterInk} from './render/legions.js'
 
-export const joint={foreleg:4,hindleg:5,wheel:6,arm:7,rider:8,lance:9,bow:10,string:11,draw:12,crossbow:13,blade:14,pike:15,helmet:16,tool:17,shield:19}
+export const joint={foreleg:4,hindleg:5,wheel:6,arm:7,rider:8,lance:9,bow:10,string:11,draw:12,crossbow:13,blade:14,pike:15,helmet:16,tool:17,brow:18,shield:19}
 
 const poseShader=`
 attribute float limb;
@@ -18,7 +18,10 @@ void animateSoldier(inout vec3 point,inout vec3 facing){
   float idle=gesture.x,delay=gesture.y,work=gesture.z,load=gesture.w;
   float angle=0.;
   vec2 pivot=vec2(0.);
-  if(part==${joint.wheel}.){
+  if(part==${joint.brow}.){
+    pivot=vec2(1.6,1.);
+    angle=attack*.48+.05*idle+.07*abs(stride);
+  }else if(part==${joint.wheel}.){
     pivot=vec2(.58,sign(limb)*.93);
     angle=stride;
   }else if(part==${joint.arm}.){
@@ -123,14 +126,14 @@ export function drawSoldier(view, unit, scale, now, east=unit.x, south=unit.z, m
   const mesh=view.models[kind]
   if(mesh.count>=mesh.instanceMatrix.count)return
   const detail=1-Three.MathUtils.smoothstep(view.span,95,210)
-  const siege=kind==='siege',horse=kind==='rider'
+  const siege=kind==='siege',horse=kind==='rider'||kind==='beast'
   const motion=view.march.sample(unit,now)
   const reaction=view.effects.reactions.get(unit)
   const age=reaction?now-reaction.time:Infinity
   const frozen=reaction&&age<reaction.hold
   const impact=reaction?Math.exp(-Math.max(0,age-reaction.hold)/93)*Math.cos(Math.max(0,age-reaction.hold)*.031):0
   const phase=(frozen?reaction.phase:unit.phase)+row*.33+Math.sin(member*4.1)*.49
-  const step=siege?unit.phase:Math.sin(phase)*weight
+  const step=siege?unit.phase:Math.sin(phase)*weight*(kind==='beast'?.56:1)
   const action=attack?detail*swing(view.locomotion.time-attack.from-row*17):0
   const worker=kind==='worker'||kind==='engineer'
   const work=worker?(1-weight)*Math.sin(now*.0077+unit.id)*detail:0

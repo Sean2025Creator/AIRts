@@ -115,14 +115,14 @@ export class Influence {
       shader.fragmentShader=fieldShader+shader.fragmentShader.replace('#include <opaque_fragment>','outgoingLight=markTerritory(outgoingLight);\n#include <opaque_fragment>')
     }
   }
-  update({overlay,changes},palette){
+  update({overlay,changes,conquests},palette){
     if(overlay){
       this.wash.reset()
       this.owners.fill(0)
       this.data.fill(0)
       for(let index=0;index<overlay.length;index+=2)this.apply(overlay[index],overlay[index+1],palette)
     }
-    if(changes)this.wash.expand(changes,this.owners,this.data)
+    if(changes)this.wash.expand(changes,this.owners,this.data,conquests)
     if(changes)for(let index=0;index<changes.length;index+=2)this.apply(changes[index],changes[index+1],palette)
     this.uniforms.provinces.value.needsUpdate=true
   }

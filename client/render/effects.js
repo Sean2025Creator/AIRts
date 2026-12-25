@@ -4,11 +4,13 @@ import {
 } from 'three'
 import {Dissolves,InkClouds} from './ink.js'
 import {Ruins} from './ruins.js'
+import {DISASTERS,STEP} from '../../common.js'
 
 const wood=new Color('#663e2b')
 const ink=new Color(0)
 const leaf=new Color('#a6ac47')
-const melee=new Set(['guard','heavy','pike','rider','engineer','worker'])
+const gold=new Color('#ffcf67'),fire=new Color('#f45621'),core=new Color('#fff6cb')
+const melee=new Set(['guard','heavy','pike','rider','engineer','worker','beast'])
 const impactHeight={hq:4.5,town:3.5,tower:4,wall:2.3,barracks:2.5,house:2.2,mill:3}
 const limits=[180,640,1200]
 const strokes=[44,114,192]
@@ -100,6 +102,11 @@ export class BattleEffects {
     this.boulders=new InstancedMesh(new IcosahedronGeometry(.56,1),new MeshBasicMaterial({color:0,fog:false}),384)
     this.boulders.frustumCulled=false
     this.boulders.instanceMatrix.setUsage(DynamicDrawUsage)
+    this.sparks=new InstancedMesh(new IcosahedronGeometry(.5,0),new MeshBasicMaterial({fog:false}),192)
+    this.sparks.frustumCulled=false
+    this.sparks.instanceMatrix.setUsage(DynamicDrawUsage)
+    this.sparks.setColorAt(0,gold)
+    this.sparks.instanceColor.setUsage(DynamicDrawUsage)
     this.brush=brushLayer()
     this.brush.instanceMatrix.setUsage(DynamicDrawUsage)
     this.dust=new InstancedMesh(new PlaneGeometry(1,1),new ShaderMaterial({
@@ -143,7 +150,7 @@ export class BattleEffects {
     this.dissolves=new Dissolves(scene)
     this.pieces=[]
     this.active=[]
-    this.meshes=[this.ordinaryBatch,this.boulders,this.brush]
+    this.meshes=[this.ordinaryBatch,this.boulders,this.brush,this.sparks]
     scene.add(...this.meshes)
     this.reset()
   }
@@ -262,6 +269,10 @@ export class BattleEffects {
         const angle=Math.atan2(-south*.56,east)
         this.stroke(view,end.x-east*.24,level+.62,end.z-south*.24,thrust?1:0,angle,thrust?5.45:4.83,.43)
         if(start.kind==='heavy')this.stroke(view,end.x,level+.34,end.z,0,angle+.89,3.92,.49)
+        if(start.kind==='beast'){
+          this.stroke(view,end.x,level+1.1,end.z,0,angle-.72,9,.88)
+          this.disperse(view,end.x,level,end.z)
+        }
       }
       return
     }
@@ -301,6 +312,59 @@ export class BattleEffects {
       if(trail)this.stroke(view,horizontal,up,forward,3,0,1.41,.26,.64)
     }
   }
+  disaster(view){
+    const event=view.disaster
+    const {radius}=DISASTERS[event.kind]
+    const age=((view.paused?view.tick*STEP:view.locomotion.time)-event.at*STEP)/1000
+    const meteor=event.kind==='meteor'
+    const height=view.land.height(event.x,event.z)
+    const width=Math.max(.32,view.span*.003)
+    const ring=(range,thickness,tint)=>{
+      const length=range*Math.PI/24
+      for(let index=0;index<48;index++){
+        const angle=index*Math.PI/24
+        const east=event.x+Math.cos(angle)*range,south=event.z+Math.sin(angle)*range
+        this.draw(east,view.land.height(east,south)+.42,south,thickness,thickness,length,0,-angle,tint,this.sparks)
+      }
+    }
+    if(age<0){
+      ring(radius,width*(1.5+.45*Math.cos(age*5)),meteor?fire:gold)
+      ring(radius*(-age%2)/2,width,gold)
+      if(meteor&&age>=-1.6){
+        const speed=16*Math.min(1,view.aspect**2)
+        const yaw=-Math.atan2(speed,4)
+        const pitch=Math.atan2(13,Math.hypot(speed,4))
+        for(let index=0;index<52;index++){
+          const ember=index>=32
+          const tail=ember?(index*.618-age*.9)%1:index/32
+          const lag=-age+tail*.65
+          const size=ember?.28*(1-tail):index?1.95*(1-tail)**2:2.8
+          const spread=ember?1.3+tail:0
+          const east=event.x+speed*lag+spread*Math.cos(index*2.4)
+          const up=height+1.5+13*lag+2*lag*(1.6-lag)+spread*Math.sin(index*2.4)
+          this.draw(east,up,event.z-4*lag,size,size,ember?size*2:size+1,pitch,yaw,
+            tail<.1?core:tail<.4?gold:fire,this.sparks)
+        }
+      }
+      return
+    }
+    for(let wave=0;wave<(meteor?1:3);wave++){
+      const phase=(age-wave*.55)/1.5
+      if(phase>=0&&phase<1)ring(radius*Math.sqrt(phase),width*3*(1-phase),meteor?fire:gold)
+    }
+    if(view.overview||view.influence?.resources||age>=2)return
+    for(let index=0;index<40;index++){
+      const angle=index*2.4,seed=index%7/7
+      const travel=meteor?age:age-seed
+      const lift=travel*((meteor?13:6)+seed*6-11*travel)
+      if(lift<=0)continue
+      const distance=radius*(meteor?travel*(.28+.37*seed):seed)
+      const east=event.x+Math.cos(angle)*distance,south=event.z+Math.sin(angle)*distance
+      const size=.3+.6*seed
+      this.draw(east,view.land.height(east,south)+lift,south,size,size,size*(meteor?2:1),
+        travel*5,angle,meteor?index%2?fire:gold:wood,this.sparks)
+    }
+  }
   drift(view,seconds){
     const dust=this.dust,attribute=dust.geometry.attributes.sand
     dust.count=0
@@ -338,6 +402,7 @@ export class BattleEffects {
     this.drift(view,time*.001)
     this.leafBudget=Math.min(18,Math.max(0,limits[view.daylight.tier]-this.pieces.length))
     for(const mesh of this.meshes)mesh.count=0
+    if(view.disaster)this.disaster(view)
     if(!view.overview&&!view.influence?.resources&&view.span<300){
       for(const shot of view.beams)this.attack(view,shot)
       if(time>=this.hoof){

@@ -4,6 +4,18 @@ import {chronicle} from './standings.js'
 const second=1000/STEP
 const delay=30*second,period=60*second,duration=35*second
 
+export function advanceBeastEvent(world){
+  const {era,tick,seed}=world
+  if(era.beastOpen)return
+  if(era.beastAt==null){
+    const random=generator(Math.imul(seed,0x9e3779b1)^Math.imul(era.number,0x85ebca6b))
+    era.beastAt=era.start+(300+Math.floor(random()*30))*second
+  }
+  if(tick<era.beastAt)return
+  era.beastOpen=true
+  chronicle(world,'山海异动 · 各国可开始供养撼岳兽')
+}
+
 export function supplySchedule({seed,tick,era}){
   if(!era.contested)return null
   const first=era.start+delay

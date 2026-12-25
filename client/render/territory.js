@@ -33,14 +33,14 @@ export class TerritoryWash {
     this.wet[base]=this.uniforms.washTime.value
     this.wet[base+1]=Math.abs(step)===1?step:0
     this.wet[base+2]=Math.abs(step)===width?step/width:0
-    this.wet[base+3]=1.2
   }
-  front(seed){
-    let count=1,maximum=0
+  front(seed,conquests){
+    let count=1,maximum=0,duration=1.2
     this.queue[0]=seed
     this.visited[seed]=1
     for(let index=0;index<count;index++){
       const cell=this.queue[index]
+      if(conquests.length&&conquests.some(event=>event.victor===this.next[cell]&&event.loser===Math.abs(this.old[cell*4+3])))duration=3
       maximum=Math.max(maximum,this.depth[cell])
       for(const step of offsets){
         const near=cell+step
@@ -51,7 +51,7 @@ export class TerritoryWash {
     }
     for(let index=0;index<count;index++){
       const cell=this.queue[index],base=cell*4
-      this.wet[base+3]=1.2
+      this.wet[base+3]=duration
       for(let corner=0;corner<4;corner++){
         const east=cell%width+(corner&1),south=Math.floor(cell/width)+(corner>>1)
         let total=0,weight=0
@@ -66,7 +66,7 @@ export class TerritoryWash {
       }
     }
   }
-  expand(changes,owners,data){
+  expand(changes,owners,data,conquests=[]){
     if(!changes.length)return
     this.next.fill(-1)
     let count=0,head=0
@@ -84,6 +84,12 @@ export class TerritoryWash {
     for(let index=0;index<changes.length;index+=2){
       const cell=changes[index],owner=this.next[cell]
       if(owner<0)continue
+      if(conquests.some(event=>event.center===cell&&event.victor===owner)){
+        this.stamp(cell,cell,data)
+        this.depth[cell]=0
+        this.queue[count++]=cell
+        continue
+      }
       for(const step of offsets){
         const source=cell+step
         if(!neighbor(cell,step)||this.next[source]>=0||Math.abs(owners[source])!==owner)continue
@@ -116,7 +122,7 @@ export class TerritoryWash {
       this.visited.fill(0)
       for(let index=0;index<changes.length;index+=2){
         const cell=changes[index]
-        if(this.next[cell]>=0&&!this.visited[cell])this.front(cell)
+        if(this.next[cell]>=0&&!this.visited[cell])this.front(cell,conquests)
       }
       this.uniforms.arrival.value.needsUpdate=true
       this.uniforms.wetLand.value.needsUpdate=true
@@ -150,7 +156,7 @@ vec3 wetColor(vec3 ground,vec3 paint,vec3 team,vec2 position,float light){
   vec2 local=fract(position);
   vec4 corners=texelFetch(arrival,cell,0);
   float along=mix(mix(corners.x,corners.y,local.x),mix(corners.z,corners.w,local.x),local.y);
-  if(length(mark.yz)<.1)along=length(local-.5)*1.37;
+  if(length(mark.yz)<.1)along=length(local-.5)*1.37*(mark.w>2.?max(max(corners.x,corners.y),max(corners.z,corners.w)):1.);
   float flow=paperFibers(position*.86+age*.37);
   float fibers=paperFibers(position*5.1+flow*.93);
   float threshold=along+.22*(flow-.5)+.11*(fibers-.5);

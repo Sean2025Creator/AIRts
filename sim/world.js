@@ -1,5 +1,5 @@
 import {program} from './execute.js'
-import {STATS,BLUEPRINT,TYPES,generator,square,STOCK,HARVEST_LIMIT,FLAGS} from '../common.js'
+import {STATS,BLUEPRINT,TYPES,generator,square,STOCK,HARVEST_LIMIT,FLAGS,beastProgress} from '../common.js'
 import {tile,terrain,nearby,centers,walk,isSpawnTarget} from '../atlas.js'
 import {Grid,Routes} from './terrain.js'
 import {initRecord,checkVictory,rules} from './standings.js'
@@ -9,7 +9,8 @@ import {Domain} from './domain.js'
 import {census,economy,validateSite,regenerate} from './economy.js'
 import {march,combat} from './combat.js'
 import {resetFront,advanceFront} from './front.js'
-import {advanceSupplies} from './supplies.js'
+import {advanceSupplies,advanceBeastEvent} from './supplies.js'
+import {advanceDisasters} from './disasters.js'
 
 export function record(team,message){
   team.log.unshift({ts:Date.now(),message})
@@ -31,7 +32,7 @@ export class World {
     this.seed=save.seed??crypto.getRandomValues(new Uint32Array(1))[0]
     this.next=save.next??1
     this.teams=save.teams??[]
-    this.era=save.era??{number:1,start:0,leader:0}
+    this.era=save.era??{number:1,start:this.tick,leader:0}
     this.era.events??=[]
     if(this.era.nations){
       delete this.era.nations
@@ -44,6 +45,11 @@ export class World {
     this.plans=[]
     for(const team of this.teams){
       initRecord(team)
+      const beast=team.beast
+      if(beast&&!beast.id){
+        beast.cycles??=Math.floor(beast.progress/5)
+        beast.progress=beastProgress(beast.cycles)
+      }
       if(team.nation!=null||team.exileUntil!=null){
         for(const key of ['nation','loyalUntil','bid','vote','support','revive','exileUntil','lastHitBy','autoDiplomacy'])delete team[key]
         for(const key of ['served','changed','since','defenses'])delete team.round[key]
@@ -72,6 +78,7 @@ export class World {
     this.grid=new Grid()
     this.byId=new Map()
     this.domain=new Domain()
+    this.breaches=new Map()
     this.shots=[]
     this.projectiles=save.projectiles??[]
     this.random=generator(this.seed+this.tick)
@@ -84,6 +91,7 @@ export class World {
     this.reindex()
     if(this.front.points.length!==2)resetFront(this)
     this.refresh()
+    if(this.tick-this.era.start>=rules.eraLimit&&checkVictory(this))newEra(this)
     if(this.botProgram&&!this.era.botsFilled){
       this.balanceBots()
       for(const team of this.teams){
@@ -245,7 +253,7 @@ export class World {
       if(command){
         view??=strategies.commanderView(this)
         plans[team.id]=strategies.decideCommander(team,this.observation(team,view),command)
-      }else plans[team.id]=strategies.decide(team,this.tick)
+      }else plans[team.id]=strategies.decide(team,this.tick,this)
     }
     for(let index=0;index<this.teams.length;index++){
       const team=this.teams[(index+this.tick)%this.teams.length]
@@ -258,10 +266,12 @@ export class World {
     regenerate(this)
     const casualties=combat(this)
     this.tick++
+    advanceBeastEvent(this)
     const revision=this.revision,ruins=this.ruins.length
     advanceLives(this)
     if(casualties||this.revision!==revision||this.ruins.length!==ruins)this.reindex()
-    if(this.dirty||this.tick%5===0)this.refresh()
+    advanceDisasters(this)
+    if(this.dirty||this.tick%5===0||this.tick>=this.domain.recoverAt)this.refresh()
     if(checkVictory(this))newEra(this)
     else if(this.tick%50===0)nextInLine(this)
   }

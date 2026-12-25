@@ -50,6 +50,31 @@ export class Minimap {
     if(canvas.hidden!==hidden)canvas.hidden=hidden
     if(hidden)return
     context.drawImage(this.layer,0,0)
+    if(scene.disaster){
+      const {x,z}=scene.disaster
+      context.beginPath()
+      context.arc(x*canvas.width/1024,z*canvas.height/752,14,0,Math.PI*2)
+      context.lineWidth=7
+      context.strokeStyle='#9b311d'
+      context.stroke()
+      context.lineWidth=3
+      context.strokeStyle='#ffe5a1'
+      context.stroke()
+    }
+    for(const beast of scene.beasts){
+      const east=beast.x*canvas.width/1024,south=beast.z*canvas.height/752
+      context.beginPath()
+      context.moveTo(east,south-11)
+      context.lineTo(east+9,south)
+      context.lineTo(east,south+11)
+      context.lineTo(east-9,south)
+      context.closePath()
+      context.fillStyle='#ab381e'
+      context.fill()
+      context.lineWidth=3
+      context.strokeStyle='#ffe6a3'
+      context.stroke()
+    }
     for(const point of scene.front?.points??[]){
       context.beginPath()
       context.arc(point.x*canvas.width/1024,point.z*canvas.height/752,7,0,Math.PI*2)

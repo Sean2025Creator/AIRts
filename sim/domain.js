@@ -25,7 +25,7 @@ function power(team){
     pending.delete(first)
     let supply=0,demand=0
     for(const node of group){
-      const output=node.abandoned||node.kind==='watermill'&&!node.output?0:BLUEPRINT[node.kind].power??0
+      const output=node.abandoned||node.recoverAt||node.kind==='watermill'&&!node.output?0:BLUEPRINT[node.kind].power??0
       if(output>0)supply+=output+(node.kind==='mill'&&terrain[tile(node)]==='hill'?6:0)
       else demand-=output
       for(const other of pending){
@@ -57,6 +57,14 @@ export class Domain {
   used=new Set()
   sources=new WeakMap()
   version=0
+  annex(loser,victor){
+    const land=victor.annexed??=[]
+    const before=land.length
+    for(let key=0;key<size;key++){
+      if(this.claims[key]===loser.id)land.push([key,Math.min(.94,this.score[key])])
+    }
+    return land.length-before
+  }
   update(world){
     this.owner.fill(0)
     this.supplied.fill(0)
@@ -71,6 +79,14 @@ export class Domain {
     }
     const score=this.score
     score.fill(0)
+    this.recoverAt=Infinity
+    for(const team of world.teams){
+      if(!team.annexed)continue
+      for(const [key,strength] of team.annexed){
+        this.owner[key]=team.id
+        score[key]=strength
+      }
+    }
     const pressure=new Map()
     for(const team of world.teams){
       team.domain=new Set()
@@ -79,7 +95,7 @@ export class Domain {
         const reach=BLUEPRINT[item.kind].reach
         if(!reach||item.left||item.abandoned)continue
         for(const key of around(item,reach)){
-          const value=1-square(centers[key],item)/reach**2
+          const value=Math.fround(1-square(centers[key],item)/reach**2)
           if(value<=score[key])continue
           score[key]=value
           this.owner[key]=team.id
@@ -93,6 +109,14 @@ export class Domain {
       }
     }
     this.claims.set(this.owner)
+    for(const team of world.teams){
+      if(!team.annexed)continue
+      let kept=0
+      for(const cell of team.annexed){
+        if(this.claims[cell[0]]===team.id)team.annexed[kept++]=cell
+      }
+      team.annexed.length=kept
+    }
     for(const [key,owner] of pressure){
       if(owner&&score[key]<.95)this.owner[key]=owner
     }
@@ -103,7 +127,7 @@ export class Domain {
     const queue=[]
     for(const team of world.teams){
       for(const item of team.buildings){
-        if(!item.left&&BLUEPRINT[item.kind].root&&this.owner[tile(item)]===team.id){
+        if(!item.left&&(BLUEPRINT[item.kind].root||item.kind==='camp')&&this.owner[tile(item)]===team.id){
           queue.push(tile(item))
           this.supplied[tile(item)]=1
         }
@@ -140,9 +164,13 @@ export class Domain {
           if(world.tick-item.cutAt>=200)item.abandoned=true
         }
         item.offline=false
+        if(item.recoverAt){
+          if(item.recoverAt<=world.tick)delete item.recoverAt
+          else this.recoverAt=Math.min(this.recoverAt,item.recoverAt)
+        }
         if(BLUEPRINT[item.kind].resource||item.kind==='watermill'){
           item.depleted=false
-          item.output=item.connected?this.yieldAt(world,team,item,true):0
+          item.output=item.connected&&!item.recoverAt?this.yieldAt(world,team,item,true):0
         }
       }
       power(team)
