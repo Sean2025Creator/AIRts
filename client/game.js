@@ -80,10 +80,14 @@ function send(type,body={}){
   sent+=encoder.encode(packet).length
   return true
 }
+function joinLabels(){
+  mark(ui('join'),own?'我的部队':stats?.entryClosed?'加入下局':'加入战局')
+  mark(ui('enter'),ui('joinForm').disabled?'正在检查规则…':stats?.entryClosed?'上传并加入下局':'上传并加入')
+}
 function joinStatus(text='',busy=false){
   ui('joinForm').disabled=busy
   ui('enter').disabled=busy||!openingStrategy
-  mark(ui('enter'),busy?'正在检查规则…':'上传并加入')
+  joinLabels()
   mark(ui('formError'),text)
 }
 function choose(id){
@@ -102,6 +106,7 @@ function info(message){
     notice(message.headline.message)
   }
   stats=message
+  joinLabels()
   ranks.update(message)
   mark(ui('status'),eraClock(message))
   ui('status').classList.toggle('ending',!!message.leader)
@@ -139,18 +144,21 @@ function info(message){
   mark(ui('bounty'),'击杀 '+team.kills+' · 淘汰 '+team.conquests+' 方 · 赏金 +'+team.bounty.toLocaleString()+siege)
   let state=team.life?'第 '+team.life+' 次出战':'尚未入场'
   if(team.eliminated){
-    if(team.waiting!=null)state='候补中，等待安全的出生地'
+    if(team.waiting!=null)state=message.entryClosed?'本局入场已截止 · 下局自动入场':'候补中，等待安全的出生地'
     else state='本局已淘汰 · 下局自动入场'
   }else if(team.shield>message.tick)state+=' · 保护剩余 '+seconds(team.shield)+' 秒，出击后解除'
   mark(ui('lifeStatus'),state)
   if(team.id!==own)return
-  mark(ui('execution'),team.eliminated?'策略已停止':!team.kind?'等待上传策略 · 工人已就绪':'JSON 规则'+' · v'+team.version+' · 已执行 '+team.runs.toLocaleString()+' 轮'+(team.failures?' · 连续异常 '+team.failures+' 次':''))
+  const execution=team.waiting!=null&&team.kind?'策略已保存 · 入场后自动执行':
+    team.eliminated?'策略已停止':!team.kind?'等待上传策略 · 工人已就绪':
+    'JSON 规则 · v'+team.version+' · 已执行 '+team.runs.toLocaleString()+' 轮'+(team.failures?' · 连续异常 '+team.failures+' 次':'')
+  mark(ui('execution'),execution)
   ui('log').replaceChildren(...team.log.slice(0,3).map(event=>{
     const row=document.createElement('div')
     row.textContent=new Date(event.ts).toLocaleTimeString('zh-CN',{hour12:false})+'　'+event.message
     return row
   }))
-  studio.update(team)
+  studio.update(team,message.entryClosed)
   spawnPicker.update(team)
 }
 function receive(message){
@@ -185,7 +193,6 @@ function receive(message){
     }
   }else if(message.type==='focus'){
     own=message.own
-    mark(ui('join'),own?'我的部队':'加入战局')
     ui('players').disabled=!OFFLINE&&!!own&&!players[own]?.[6]
     ui('notice').hidden=true
     const changed=focus?.id!==message.id||focus?.life!==message.life

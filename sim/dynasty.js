@@ -16,7 +16,7 @@ export function resetArmy(team,tick){
 }
 
 export function deploy(world,team){
-  if(team.inactive||!team.eliminated||team.round.entered)return false
+  if(world.entryClosed||team.inactive||!team.eliminated||team.round.entered)return false
   const choice=randomHome(world,team.spawnPreference)
   if(!choice)return false
   const {home,mine}=choice

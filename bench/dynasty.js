@@ -7,7 +7,7 @@ import {statistics} from '../sim/network.js'
 import {publish,program as compile} from '../sim/program.js'
 import {combat,march} from '../sim/combat.js'
 import {tile,walk,centers,spawnRadius} from '../atlas.js'
-import {square} from '../common.js'
+import {square,STEP} from '../common.js'
 import {randomHome} from '../sim/terrain.js'
 
 const reload=world=>new World(JSON.parse(JSON.stringify(world.serialize())))
@@ -98,6 +98,45 @@ assert.equal(pending.era.number,1)
 assert.equal(pending.results.length,0)
 assert.equal(late.life,1)
 assert.equal(late.career.wins,0)
+const cutoff=reload(world)
+cutoff.era.start=7200
+cutoff.tick=cutoff.era.start+300000/STEP-1
+cutoff.era.since=cutoff.tick
+assert.equal(statistics(cutoff,{}).entryClosed,false)
+const justInTime=reload(cutoff).join({name:'及时',flag:'青龙'})
+assert.ok(justInTime.round.entered)
+cutoff.domain.owner.fill(1)
+const reserveAtCutoff=cutoff.join({name:'等候补位',flag:'青龙'})
+assert.equal(reserveAtCutoff.waiting,cutoff.tick)
+cutoff.refresh()
+cutoff.step({})
+assert.equal(statistics(cutoff,{}).entryClosed,true)
+assert.ok(!reserveAtCutoff.round.entered)
+const deferred=cutoff.join({name:'等候下局',flag:'白鹤'})
+publish(deferred,program)
+assert.equal(deferred.waiting,cutoff.tick)
+assert.equal(deferred.life,0)
+assert.equal(deferred.buildings.length,0)
+assert.equal(deferred.units.length,0)
+assert.ok(!standings(cutoff).current.includes(deferred.id))
+const savedQueue=reload(cutoff)
+const entrant=savedQueue.teams[deferred.id-1]
+login(savedQueue,entrant)
+nextInLine(savedQueue)
+assert.equal(deploy(savedQueue,entrant),false)
+assert.equal(savedQueue.era.leader,second.id)
+savedQueue.tick=cutoff.era.since+rules.hold-1
+savedQueue.step({})
+assert.equal(savedQueue.era.number,2)
+assert.equal(savedQueue.results[0].winner,firstWinner)
+assert.equal(savedQueue.entryClosed,false)
+assert.ok(savedQueue.teams[reserveAtCutoff.id-1].round.entered)
+assert.ok(entrant.round.entered&&!entrant.eliminated)
+assert.equal(entrant.career.games,0)
+assert.equal(entrant.life,1)
+assert.equal(entrant.waiting,undefined)
+assert.equal(entrant.program.code,program.code)
+console.log('满 5 分钟停止入场和补位，重连后下局自动入场通过')
 world.tick+=rules.hold
 assert.equal(checkVictory(world),true)
 assert.equal(world.results[0].winner,firstWinner)
@@ -220,6 +259,8 @@ assert.equal(checkVictory(offline),false)
 login(offline,absent)
 assert.equal(absent.waiting,offline.tick)
 nextInLine(offline)
+assert.ok(absent.eliminated)
+newEra(offline)
 assert.ok(!absent.eliminated)
 assert.equal(absent.life,2)
 assert.equal(absent.key,player.key)

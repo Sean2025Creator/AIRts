@@ -3,6 +3,7 @@ import {STEP,BOUNTIES} from '../common.js'
 const second=1000/STEP
 export const rules={
   shield:30*second, ruins:180*second,
+  joinWindow:5*60*second,
   offlineMs:24*60*60*1000,
   hold:60*second
 }

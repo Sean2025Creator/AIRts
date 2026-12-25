@@ -20,7 +20,7 @@ export function send(socket,type,payload={}){
 export function statistics(world,socket){
   const team=socket.own&&!socket.own.eliminated?socket.own:socket.selected
   return {type:'stats',tick:world.tick,totals:world.stats,players:world.teams.filter(team=>!team.eliminated).length,
-    era:world.era.number,start:world.era.start,leader:world.era.leader,
+    era:world.era.number,start:world.era.start,leader:world.era.leader,entryClosed:world.entryClosed,
     leaderName:world.teams[world.era.leader-1]?.name,
     headline:world.era.events[0],
     victory:world.era.leader?world.era.since+rules.hold:0,

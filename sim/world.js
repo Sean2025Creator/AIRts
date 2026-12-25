@@ -155,6 +155,7 @@ export class World {
     this.teams.push(team)
     return team
   }
+  get entryClosed(){return this.tick-this.era.start>=rules.joinWindow}
   join(identity,bot=false){
     const team=this.register(identity,bot)
     const queued=this.teams.some(other=>other!==team&&other.waiting<=this.tick)
@@ -162,7 +163,7 @@ export class World {
       team.waiting=this.tick
       this.refresh()
       this.revision++
-      record(team,'等待安全的出生地')
+      record(team,this.entryClosed?'本局入场已截止，下局自动入场':'等待安全的出生地')
     }
     return team
   }
